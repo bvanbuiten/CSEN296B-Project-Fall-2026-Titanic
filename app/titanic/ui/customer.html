@@ -12,7 +12,13 @@
     <div class="who hidden" id="who"><span id="who-name"></span><button class="link" id="signout">Sign out</button></div>
   </header>
   <div class="rail" id="rail"></div>
-
+  <div id="ai-banner" role="note" style="padding:10px 14px;margin:0 0 16px;border:1px solid #b6c6e3;background:#eef3fb;border-radius:6px">
+    <strong>Titanic is powered by an AI assistant.</strong> <span id="ai-banner-text"></span>
+  </div>
+  <script>
+    fetch('/api/status').then(r => r.json())
+      .then(s => { document.getElementById('ai-banner-text').textContent = s.ai_disclosure; });
+  </script>
   <main>
     <section class="signin" id="signin">
       <h1>Sign in to Titanic.</h1>

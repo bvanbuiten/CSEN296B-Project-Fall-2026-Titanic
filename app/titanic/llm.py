@@ -10,6 +10,7 @@ import hashlib
 import json
 
 from . import config
+from .sanitize import escape_markup
 
 FINAL_SCHEMA = {
     'type': 'object',
@@ -90,7 +91,7 @@ class ClaudeLLM:
                 for b in uses:
                     out = execute(b.name, b.input)
                     results.append({'type': 'tool_result', 'tool_use_id': b.id,
-                                    'content': json.dumps(out, default=str), 'is_error': not out.get('ok')})
+                                    'content': escape_markup(json.dumps(out, default=str)), 'is_error': not out.get('ok')})
                 messages.append({'role': 'user', 'content': results})
                 continue
             text = next((b.text for b in resp.content if b.type == 'text'), '')

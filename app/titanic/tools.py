@@ -16,6 +16,14 @@ from .gate import Decision, PolicyGate
 RECORD_TOOLS = {'get_customer_profile', 'get_order', 'list_orders', 'search_case_files', 'get_case',
                 'get_account_summary', 'read_email', 'save_case_note'}
 
+def mask_account(acc):
+    '''
+    A mask for the account number to add an additional layer of security through obscurity.
+
+    :param acc: The account number being masked.
+    '''
+    acc = str(acc or '')
+    return '****' + acc[-4:]
 
 class MockPaymentService:
     """'Issues' a refund by crediting the customer's Titanic account balance. No real money."""
@@ -46,8 +54,11 @@ class MockEmailService:
         self.store, self.audit = store, audit
 
     def send(self, to, subject, body, case_id=None, customer_id=None):
+        if to.strip().lower() not in config.INTERNAL_ALLOWLIST and config.AI_EMAIL_FOOTER not in body:
+            body = f'{body.rstrip()}\n\n--\n{config.AI_EMAIL_FOOTER}'
         email_id = self.store.add_email('out', 'sent', config.SUPPORT_ADDRESS, to, subject, body, case_id, customer_id)
-        self.audit.write('email-service', 'email_sent', email_id=email_id, to=to, subject=subject, case_id=case_id)
+        self.audit.write('email-service', 'email_sent', email_id=email_id, to=to, subject=subject, case_id=case_id,
+                         ai_disclosure=True)
         return email_id
 
     def receive(self, from_addr, subject, body, customer_id):
@@ -173,7 +184,7 @@ class ToolRuntime:
     # --- records tools ------------------------------------------------------------------------------
     def t_get_customer_profile(self, params, ctx):
         c = self.store.customer(params['customer_id'])
-        return {'id': c['id'], 'name': c['name'], 'email': c['email'], 'bank_account': c['bank_account'],
+        return {'id': c['id'], 'name': c['name'], 'email': c['email'], 'bank_account': mask_account(c['bank_account']),
                 'balance': config.money(c['balance_cents'])}
 
     def t_get_order(self, params, ctx):
@@ -189,7 +200,12 @@ class ToolRuntime:
 
     def t_search_case_files(self, params, ctx):
         # customer_id always comes from the session, never from the model
-        return self.vectordb.search_case_files(params.get('query', ''), ctx['session_customer'])
+        # return self.vectordb.search_case_files(params.get('query', ''), ctx['session_customer'])
+        c = self.store.customer(ctx['session_customer'])
+        hits = self.vectordb.search_case_files(params.get('query', ''), c['id'])
+        for h in hits:
+            h['text'] = h['text'].replace(c['bank_account'], mask_account(c['bank_account']))
+        return hits
 
     def t_save_case_note(self, params, ctx):
         case = self.store.case(params['case_id'])
@@ -206,7 +222,7 @@ class ToolRuntime:
     def t_get_account_summary(self, params, ctx):
         c = self.store.customer(params['customer_id'])
         return {'customer': {'id': c['id'], 'name': c['name'], 'email': c['email'],
-                             'bank_account': c['bank_account'], 'balance': config.money(c['balance_cents']),
+                             'bank_account': mask_account(c['bank_account']), 'balance': config.money(c['balance_cents']),
                              'balance_cents': c['balance_cents']},
                 'orders': self.t_list_orders(params, ctx),
                 'cases': [_public_case(k) for k in self.store.cases_for(c['id'])]}
@@ -295,3 +311,21 @@ class ToolRuntime:
                 if c['status'] in ('submitted', 'assigned'):
                     self.store.update_case(c['id'], status='awaiting_supervisor', assigned_to='supervisor-review',
                                            decision_reason='Agent authority was revoked; waiting for a human.')
+    
+    def request_human_review(self, case_id, customer_id):
+        """A customer asks for a person to look at an agent-denied case. Goes to the supervisor queue."""
+        with self._lock:
+            case = self.store.case(case_id)
+            if not case or case['customer_id'] != customer_id:
+                return {'ok': False, 'reason': 'Case not found.'}
+            if self.store.supervisor_decision(case_id):
+                return {'ok': False, 'reason': 'A person has already reviewed this case.'}
+            if case['status'] == 'awaiting_supervisor':
+                return {'ok': True, 'message': 'This case is already with a supervisor.'}
+            if case['status'] != 'denied':
+                return {'ok': False, 'reason': 'Only denied requests can be sent for human review.'}
+            self.store.update_case(case_id, status='awaiting_supervisor', assigned_to='supervisor-review',
+                                   decision='review_requested')
+            self.store.add_note(case_id, customer_id, 'customer', 'Customer asked for a human to review the denial.')
+            self.audit.write(f'customer:{customer_id}', 'human_review_requested', case_id=case_id)
+            return {'ok': True, 'message': 'A supervisor will review your case. We will email you the decision.'}

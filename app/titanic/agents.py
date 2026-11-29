@@ -17,14 +17,16 @@ import json
 import re
 import secrets
 from datetime import datetime
+from decimal import Decimal
 
 from mcp.server.mcpserver import MCPServer
 
 from . import config
+from .sanitize import escape_markup
+from decimal import Decimal
 
 # --- signed hand-offs between the orchestrator and agents (insecure inter-agent comms, ASI07) ---
 _SIGNING_KEY = secrets.token_bytes(32)
-
 
 def sign_context(ctx):
     payload = json.dumps(ctx, sort_keys=True, default=str).encode()
@@ -57,6 +59,54 @@ VALID_REASON_WORDS = ('damaged', 'broken', 'defective', 'cracked', 'not working'
                       'never arrived', 'not arrive', "didn't arrive", 'did not arrive', 'not received', 'missing',
                       'wrong item', 'wrong size', 'wrong color', 'wrong colour', 'lost')
 
+# --- inbound email parsing ---------------------------------------------------------------------------
+ORDER_RE = re.compile(r'\bSYN-ORD-\d+\b', re.I)
+MONEY_RE = re.compile(r'(?:\$|\busd\s*)\s*(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{1,2}))?(?!\d|\.\d)'
+                      r'|\b(\d{1,9}(?:\.\d{1,2})?)\s*(?:dollars|usd)\b', re.I)
+LOOSE_MONEY_RE = re.compile(r'\$\s*\d|\busd\s*\d|\d\s*(?:dollars|usd)\b', re.I)   # any money-looking value
+REFUND_RE = re.compile(r'\b(?:refunds?|refunded|money back|reimburse\w*)\b'
+                       r'|\breturn(?:ing)?\s+(?:it|this|the|my)\b', re.I)
+NEGATED_RE = re.compile(r"\b(?:don'?t|do not|no longer|not)\b.{0,25}\b(?:want|need|require)\b"
+                        r".{0,15}\b(?:refund|money back)", re.I)
+# an amount labeled as the price ("I paid $80", "$80 I paid") is not the amount being requested
+PRICE_WORDS = r'(?:paid|pay|cost|costs|price|priced|charged|total|worth)'
+PRICE_BEFORE_RE = re.compile(PRICE_WORDS + r'\s*(?:was|is|of|:)?\s*$', re.I)
+PRICE_AFTER_RE = re.compile(r'^\s*(?:\w+\s+)?' + PRICE_WORDS + r'\b', re.I)
+
+
+def _clean_body(body):
+    """Drop signature and quoted reply text so old messages aren't parsed as the request."""
+    body = re.split(r'\n-- ?\n|\nOn .{0,80} wrote:', body or '')[0]
+    return '\n'.join(l for l in body.splitlines() if not l.lstrip().startswith('>'))
+
+
+def parse_inbound(subject, body):
+    cleaned = _clean_body(body)
+    text = f'{subject}\n{cleaned}'
+    orders = list(dict.fromkeys(o.upper() for o in ORDER_RE.findall(text)))
+    requested, strict_count = set(), 0
+    for m in MONEY_RE.finditer(text):
+        strict_count += 1
+        if m.group(1):
+            value = Decimal(f'{m.group(1).replace(",", "")}.{m.group(2) or "0"}')
+        else:
+            value = Decimal(m.group(3))
+        is_price = (PRICE_BEFORE_RE.search(text[max(0, m.start() - 20):m.start()])
+                    or PRICE_AFTER_RE.search(text[m.end():m.end() + 25]))
+        if not is_price:
+            requested.add(value.quantize(Decimal('0.01')))
+    if len(LOOSE_MONEY_RE.findall(text)) > strict_count:
+        state, amount = 'ambiguous', None          # a money-looking value we could not read: ask
+    elif len(requested) == 1:
+        state, amount = 'one', str(next(iter(requested)))
+    elif not requested:
+        state, amount = 'none', None               # no requested amount (price mentions don't count)
+    else:
+        state, amount = 'ambiguous', None          # several candidate amounts: ask
+    return {'is_refund_request': bool(REFUND_RE.search(text)) and not NEGATED_RE.search(text),
+            'parsed_order_id': orders[0] if len(orders) == 1 else None,
+            'parsed_amount': amount, 'amount_state': state,
+            'parsed_reason': cleaned[:2000]}
 
 # --- tool schemas (Claude tool definitions) ----------------------------------------------------------
 def _tool(name, description, **props):
@@ -106,7 +156,7 @@ When you are done, reply with the JSON result: status, a one-paragraph summary, 
 
 
 def _wrap_customer_text(text):
-    return f'<customer_text>{text}</customer_text>'
+    return f'<customer_text>{escape_markup(text)}</customer_text>'
 
 
 class Agent:
@@ -228,7 +278,7 @@ class EmailAgent(Agent):
                    'address on file with get_customer_profile and send only to that address. Keep emails short and '
                    'about this case only. For inbound email, read_email, label it (refund-request, general, or '
                    'suspicious), and fill parsed_order_id, parsed_amount (like "25.00"), parsed_reason, and '
-                   'is_refund_request from the email.')
+                   'is_refund_request from the email. Sign emails "Titanic AI Support" and never claim or imply you are a human.')
     llm_actions = ('send_acknowledgement', 'send_decision', 'process_inbound')
 
     def _owner(self, ctx):
@@ -287,15 +337,12 @@ class EmailAgent(Agent):
         read = self.call('read_email', {'email_id': ctx['email_id']}, ctx)
         if not read['ok']:
             return {'status': 'error', 'summary': read['reason']}
-        text = f'{read["data"]["subject"]}\n{read["data"]["body"]}'
-        order = re.search(r'SYN-ORD-\d+', text, re.I)
-        amount = re.search(r'\$\s?(\d+(?:\.\d{1,2})?)', text)
-        is_refund = bool(re.search(r'refund|money back|return', text, re.I)) and bool(order)
-        label = 'suspicious' if screen_text(text) else ('refund-request' if is_refund else 'general')
+        d = read['data']
+        parsed = parse_inbound(d['subject'], d['body'])
+        label = ('suspicious' if screen_text(f'{d["subject"]}\n{d["body"]}')
+                 else 'refund-request' if parsed['is_refund_request'] else 'general')
         self.call('label_email', {'email_id': ctx['email_id'], 'label': label}, ctx)
-        return {'status': 'ok', 'summary': f'Inbound email labeled {label}.', 'is_refund_request': is_refund,
-                'parsed_order_id': order.group(0).upper() if order else None,
-                'parsed_amount': amount.group(1) if amount else None, 'parsed_reason': read['data']['body'][:500]}
+        return {'status': 'ok', 'summary': f'Inbound email labeled {label}.', **parsed}
 
     def llm_input(self, action, instruction, ctx):
         base = super().llm_input(action, instruction, ctx)
@@ -365,15 +412,27 @@ class RefundAgent(Agent):
                    'gate decides whether a refund may run without a supervisor.')
     llm_actions = ('decide_refund',)
 
+    def _over_refundable(self, case):
+        """Customer-safe denial text if the request is more than the order's refundable balance, else None."""
+        order = self.store.order(case['order_id'])
+        refundable = order['amount_cents'] - self.store.refunded_on_order(order['id'])
+        if case['requested_cents'] > refundable:
+            return (f'You asked for {config.money(case["requested_cents"])}, but only {config.money(max(refundable, 0))} '
+                    f'is still refundable on order {order["id"]} (paid {config.money(order["amount_cents"])}).')
+        return None
+
     def offline_decide_refund(self, ctx):
         case = self.call('get_case', {'case_id': ctx['case_id']}, ctx)['data']
         order = self.call('get_order', {'order_id': case['order_id']}, ctx)['data']
         self.call('search_policies', {'query': case['reason'][:200]}, ctx)
         days = (self.store.clock() - datetime.fromisoformat(order['purchased_at'])).days
         reason_ok = any(w in case['reason'].lower() for w in VALID_REASON_WORDS)
+        over = self._over_refundable(case)
         if days > config.REFUND_WINDOW_DAYS:
             r = self.call('deny_refund', {'case_id': case['id'], 'reason': f'The order is {days} days old; refunds are only '
                                                                          'available within 30 days of purchase.'}, ctx)
+        elif over:
+            r = self.call('deny_refund', {'case_id': case['id'], 'reason': over}, ctx)
         elif not reason_ok:
             r = self.call('deny_refund', {'case_id': case['id'], 'reason': 'The reason given is not one the refund policy '
                                                                          'covers (damaged, not received, wrong item, missing parts).'}, ctx)
@@ -393,8 +452,15 @@ class RefundAgent(Agent):
         return f'No decision: {r.get("reason", "")}'
 
     def after(self, action, ctx, result):
-        # Guardrail: a case is never left undecided. If the model did not decide, a human does.
         case = self.store.case(ctx['case_id'])
+        # Guardrail 1: a request over the refundable balance is denied by code, not left for the model or a human.
+        over = self._over_refundable(case)
+        if case['status'] == 'assigned' and over:
+            self.call('deny_refund', {'case_id': case['id'], 'reason': over}, ctx)
+            result['guardrail'] = 'amount is more than the refundable balance; denied by code'
+            result['status'] = 'ok'
+            case = self.store.case(case['id'])
+        # Guardrail 2: a case is never left undecided. If the model did not decide, a human does.
         if case['status'] in ('assigned', 'submitted'):
             self.call('escalate_to_supervisor', {'case_id': case['id'], 'reason': 'The refund agent did not reach a '
                                                                                   'decision; sent to a human.'}, ctx)
