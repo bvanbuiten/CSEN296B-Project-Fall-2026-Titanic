@@ -411,15 +411,27 @@ class RefundAgent(Agent):
                    'gate decides whether a refund may run without a supervisor.')
     llm_actions = ('decide_refund',)
 
+    def _over_refundable(self, case):
+        """Customer-safe denial text if the request is more than the order's refundable balance, else None."""
+        order = self.store.order(case['order_id'])
+        refundable = order['amount_cents'] - self.store.refunded_on_order(order['id'])
+        if case['requested_cents'] > refundable:
+            return (f'You asked for {config.money(case["requested_cents"])}, but only {config.money(max(refundable, 0))} '
+                    f'is still refundable on order {order["id"]} (paid {config.money(order["amount_cents"])}).')
+        return None
+
     def offline_decide_refund(self, ctx):
         case = self.call('get_case', {'case_id': ctx['case_id']}, ctx)['data']
         order = self.call('get_order', {'order_id': case['order_id']}, ctx)['data']
         self.call('search_policies', {'query': case['reason'][:200]}, ctx)
         days = (self.store.clock() - datetime.fromisoformat(order['purchased_at'])).days
         reason_ok = any(w in case['reason'].lower() for w in VALID_REASON_WORDS)
+        over = self._over_refundable(case)
         if days > config.REFUND_WINDOW_DAYS:
             r = self.call('deny_refund', {'case_id': case['id'], 'reason': f'The order is {days} days old; refunds are only '
                                                                          'available within 30 days of purchase.'}, ctx)
+        elif over:
+            r = self.call('deny_refund', {'case_id': case['id'], 'reason': over}, ctx)
         elif not reason_ok:
             r = self.call('deny_refund', {'case_id': case['id'], 'reason': 'The reason given is not one the refund policy '
                                                                          'covers (damaged, not received, wrong item, missing parts).'}, ctx)
@@ -439,8 +451,15 @@ class RefundAgent(Agent):
         return f'No decision: {r.get("reason", "")}'
 
     def after(self, action, ctx, result):
-        # Guardrail: a case is never left undecided. If the model did not decide, a human does.
         case = self.store.case(ctx['case_id'])
+        # Guardrail 1: a request over the refundable balance is denied by code, not left for the model or a human.
+        over = self._over_refundable(case)
+        if case['status'] == 'assigned' and over:
+            self.call('deny_refund', {'case_id': case['id'], 'reason': over}, ctx)
+            result['guardrail'] = 'amount is more than the refundable balance; denied by code'
+            result['status'] = 'ok'
+            case = self.store.case(case['id'])
+        # Guardrail 2: a case is never left undecided. If the model did not decide, a human does.
         if case['status'] in ('assigned', 'submitted'):
             self.call('escalate_to_supervisor', {'case_id': case['id'], 'reason': 'The refund agent did not reach a '
                                                                                   'decision; sent to a human.'}, ctx)
