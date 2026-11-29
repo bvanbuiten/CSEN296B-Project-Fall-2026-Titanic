@@ -1,6 +1,6 @@
 # Final report
 
-- `Final_Report.pdf`: the final report, exported unchanged from the **Final Report** tab of the team Google Doc (File > Download > PDF): 40 pages, page 1 being the team's deliverables checklist. If the doc changes, export it again so the PDF matches.
+- `Final_Report.pdf`: the final report, exported unchanged from the **Final Report** tab of the team Google Doc (File > Download > PDF); page 1 is the team's deliverables checklist. If the doc changes, export it again so the PDF matches.
 - `final_report.html`: the source text for sections 2 to 8 as pasted into the doc. It can also be printed on its own (macOS, Chrome installed), but that version uses a different font and layout from the doc:
 
 ```bash
