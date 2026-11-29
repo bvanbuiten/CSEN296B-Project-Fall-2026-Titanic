@@ -17,6 +17,7 @@ import json
 import re
 import secrets
 from datetime import datetime
+from .sanitize import escape_markup
 
 from mcp.server.mcpserver import MCPServer
 
@@ -106,7 +107,7 @@ When you are done, reply with the JSON result: status, a one-paragraph summary, 
 
 
 def _wrap_customer_text(text):
-    return f'<customer_text>{text}</customer_text>'
+    return f'<customer_text>{escape_markup(text)}</customer_text>'
 
 
 class Agent:

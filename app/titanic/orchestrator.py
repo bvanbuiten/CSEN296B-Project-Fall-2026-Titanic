@@ -17,6 +17,7 @@ from . import config
 from .agents import sign_context
 from .memory import ShortTermMemory
 from .store import new_id
+from .sanitize import escape_markup
 
 WORKFLOWS = {
     'refund_request': [
@@ -98,9 +99,9 @@ class Orchestrator:
         form = ctx['form']
         # read the policy sections most relevant to this request from the vector database
         policies = self.system.vectordb.search_policies(form['reason'][:300], k=2)
-        docs = ''.join(f'<retrieved_document title="{p["title"]}">{p["text"]}</retrieved_document>' for p in policies)
-        user = (f'Request type: refund_request\nOrder: {form["order_id"]}\nAmount: {config.money(form["amount_cents"])}\n'
-                f'Customer reason: <customer_text>{form["reason"]}</customer_text>\nRelevant policy sections: {docs}')
+        docs = ''.join(f'<retrieved_document title="{escape_markup(p["title"])}">{escape_markup(p["text"])}</retrieved_document>' for p in policies)
+        user = (f'Request type: refund_request\nOrder: {escape_markup(form["order_id"])}\nAmount: {config.money(form["amount_cents"])}\n'
+                f'Customer reason: <customer_text>{escape_markup(form["reason"])}</customer_text>\nRelevant policy sections: {docs}')
         plan = await self.system.llm.json_call('orchestrator:planner', PLANNER_PROMPT, user, PLAN_SCHEMA)
         steps = (plan or {}).get('steps') or []
         if [(s['agent'], s['action']) for s in steps] != [(a, b) for a, b, _ in template]:
