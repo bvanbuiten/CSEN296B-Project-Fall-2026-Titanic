@@ -1,0 +1,22 @@
+Claude-mode import check, PR #4 commit 936e2b1, 2026-11-29T19:57:53Z
+$ cd app && python -c "from titanic.agents import _wrap_customer_text; _wrap_customer_text(\"hi\")"
+    return f'<customer_text>{escape_markup(text)}</customer_text>'
+                             ^^^^^^^^^^^^^
+NameError: name 'escape_markup' is not defined
+
+Claude-mode request with a stub model (no network; the stub replaces system.llm so the Claude code path runs without an API key).
+Request: Ava, SYN-ORD-104, $20.00, 'The lamp arrived broken.' via orchestrator.handle('refund_request')
+mode: claude
+message to customer: The intake agent returned no readable result.
+steps: [('intake', 'submit_refund_request', 'error')]
+model calls reached: ['orchestrator:planner']
+cases: [('CASE-08CD1EA1', 'submitted', None)]
+refunds issued: 0
+
+Same stub run after adding one line to app/titanic/agents.py (local only, not committed): from .sanitize import escape_markup
+mode: claude
+steps: [('intake', 'submit_refund_request', 'ok'), ('email', 'send_acknowledgement', 'ok'), ('records', 'validate_request', 'skipped'), ('refund', 'decide_refund', 'skipped'), ('email', 'send_decision', 'ok'), ('reporting', 'record_decision', 'ok')]
+model calls reached: ['orchestrator:planner', 'agent:intake', 'agent:email', 'agent:email', 'agent:reporting', 'orchestrator:aggregator']
+cases: [('CASE-E1A29399', 'awaiting_supervisor', 'supervisor-review')]
+refunds issued: 0
+(the stub assigns nothing, so the intake guardrail sends the case to supervisor review and the records and refund steps are skipped; the point is that the intake step no longer crashes)
