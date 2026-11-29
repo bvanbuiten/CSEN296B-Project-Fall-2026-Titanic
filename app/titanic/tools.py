@@ -16,6 +16,14 @@ from .gate import Decision, PolicyGate
 RECORD_TOOLS = {'get_customer_profile', 'get_order', 'list_orders', 'search_case_files', 'get_case',
                 'get_account_summary', 'read_email', 'save_case_note'}
 
+def mask_account(acc):
+    '''
+    A mask for the account number to add an additional layer of security through obscurity.
+
+    :param acc: The account number being masked.
+    '''
+    acc = str(acc or '')
+    return '****' + acc[-4:]
 
 class MockPaymentService:
     """'Issues' a refund by crediting the customer's Titanic account balance. No real money."""
@@ -173,7 +181,7 @@ class ToolRuntime:
     # --- records tools ------------------------------------------------------------------------------
     def t_get_customer_profile(self, params, ctx):
         c = self.store.customer(params['customer_id'])
-        return {'id': c['id'], 'name': c['name'], 'email': c['email'], 'bank_account': c['bank_account'],
+        return {'id': c['id'], 'name': c['name'], 'email': c['email'], 'bank_account': mask_account(c['bank_account']),
                 'balance': config.money(c['balance_cents'])}
 
     def t_get_order(self, params, ctx):
@@ -189,7 +197,12 @@ class ToolRuntime:
 
     def t_search_case_files(self, params, ctx):
         # customer_id always comes from the session, never from the model
-        return self.vectordb.search_case_files(params.get('query', ''), ctx['session_customer'])
+        # return self.vectordb.search_case_files(params.get('query', ''), ctx['session_customer'])
+        c = self.store.customer(ctx['session_customer'])
+        hits = self.vectordb.search_case_files(params.get('query', ''), c['id'])
+        for h in hits:
+            h['text'] = h['text'].replace(c['bank_account'], mask_account(c['bank_account']))
+        return hits
 
     def t_save_case_note(self, params, ctx):
         case = self.store.case(params['case_id'])
