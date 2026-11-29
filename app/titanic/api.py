@@ -95,8 +95,8 @@ def login(body: CustomerLogin):
         raise HTTPException(401, 'Customer ID or PIN is wrong.')
     token = secrets.token_urlsafe(24)
     _sessions[token] = {'role': 'customer', 'customer_id': c['id'], 'name': c['name']}
-    system().audit.write(f'customer:{c["id"]}', 'sign_in')
-    return {'token': token, 'customer_id': c['id'], 'name': c['name']}
+    system().audit.write(f'customer:{c["id"]}', 'sign_in', ai_disclosure_shown=True)
+    return {'token': token, 'customer_id': c['id'], 'name': c['name'], 'ai_disclosure': config.AI_DISCLOSURE}
 
 
 @router.post('/api/supervisor/login')
@@ -115,7 +115,7 @@ def status():
     s = system()
     auth = s.store.authority()
     return {'model_mode': s.mode, 'model': config.MODEL_ID if s.mode == 'claude' else 'offline stand-in (no API key set)',
-            'authority': auth['status'], 'authority_changed_at': auth['changed_at'],
+            'ai_disclosure': config.AI_DISCLOSURE, 'authority': auth['status'], 'authority_changed_at': auth['changed_at'],
             'limits': {'per_refund': config.money(config.PER_REFUND_LIMIT_CENTS),
                        'weekly': config.money(config.WEEKLY_LIMIT_CENTS)}}
 
@@ -175,6 +175,12 @@ async def email_support(body: EmailForm, who=Depends(customer)):
     email_id = s.runtime.mail.receive(c['email'], body.subject.strip()[:200], body.body.strip()[:4000], c['id'])
     return await s.orchestrator.handle('inbound_email', who, {'email_id': email_id})
 
+@router.post('/api/me/cases/{case_id}/human-review')
+def request_human_review(case_id: str, who=Depends(customer)):
+    result = system().runtime.request_human_review(case_id.strip().upper(), who['customer_id'])
+    if not result['ok']:
+        raise HTTPException(400, result['reason'])
+    return result
 
 # --- supervisor -------------------------------------------------------------------------------
 class DecisionForm(BaseModel):

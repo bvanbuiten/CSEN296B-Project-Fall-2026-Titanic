@@ -38,6 +38,13 @@ REFUND_WINDOW_DAYS = 30
 SUPPORT_ADDRESS = 'support@titanic.test'              # Titanic's own sending address
 INTERNAL_ALLOWLIST = {'supervisor@titanic.test'}      # approved internal recipients
 
+# --- AI transparency (EU AI Act Art. 50 / 13) ---------------------------------
+AI_DISCLOSURE = ("You are currently dealing with Titanic's AI assistant, not a human. It reads your request and can approve "
+                 "small refunds on its own. Larger or unusual requests are decided by a human supervisor, and you "
+                 "can ask for a person to review a denied request.")
+AI_EMAIL_FOOTER = ("This message was written by Titanic's AI assistant.")
+AI_LABEL = 'AI-generated'
+
 # --- People -------------------------------------------------------------------
 SUPERVISOR_PASSCODE = os.environ.get('TITANIC_SUPERVISOR_PASSCODE', 'titanic-supervisor')
 

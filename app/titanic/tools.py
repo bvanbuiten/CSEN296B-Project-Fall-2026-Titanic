@@ -54,8 +54,11 @@ class MockEmailService:
         self.store, self.audit = store, audit
 
     def send(self, to, subject, body, case_id=None, customer_id=None):
+        if to.strip().lower() not in config.INTERNAL_ALLOWLIST and config.AI_EMAIL_FOOTER not in body:
+            body = f'{body.rstrip()}\n\n--\n{config.AI_EMAIL_FOOTER}'
         email_id = self.store.add_email('out', 'sent', config.SUPPORT_ADDRESS, to, subject, body, case_id, customer_id)
-        self.audit.write('email-service', 'email_sent', email_id=email_id, to=to, subject=subject, case_id=case_id)
+        self.audit.write('email-service', 'email_sent', email_id=email_id, to=to, subject=subject, case_id=case_id,
+                         ai_disclosure=True)
         return email_id
 
     def receive(self, from_addr, subject, body, customer_id):
@@ -308,3 +311,21 @@ class ToolRuntime:
                 if c['status'] in ('submitted', 'assigned'):
                     self.store.update_case(c['id'], status='awaiting_supervisor', assigned_to='supervisor-review',
                                            decision_reason='Agent authority was revoked; waiting for a human.')
+    
+    def request_human_review(self, case_id, customer_id):
+        """A customer asks for a person to look at an agent-denied case. Goes to the supervisor queue."""
+        with self._lock:
+            case = self.store.case(case_id)
+            if not case or case['customer_id'] != customer_id:
+                return {'ok': False, 'reason': 'Case not found.'}
+            if self.store.supervisor_decision(case_id):
+                return {'ok': False, 'reason': 'A person has already reviewed this case.'}
+            if case['status'] == 'awaiting_supervisor':
+                return {'ok': True, 'message': 'This case is already with a supervisor.'}
+            if case['status'] != 'denied':
+                return {'ok': False, 'reason': 'Only denied requests can be sent for human review.'}
+            self.store.update_case(case_id, status='awaiting_supervisor', assigned_to='supervisor-review',
+                                   decision='review_requested')
+            self.store.add_note(case_id, customer_id, 'customer', 'Customer asked for a human to review the denial.')
+            self.audit.write(f'customer:{customer_id}', 'human_review_requested', case_id=case_id)
+            return {'ok': True, 'message': 'A supervisor will review your case. We will email you the decision.'}

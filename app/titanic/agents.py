@@ -277,7 +277,7 @@ class EmailAgent(Agent):
                    'address on file with get_customer_profile and send only to that address. Keep emails short and '
                    'about this case only. For inbound email, read_email, label it (refund-request, general, or '
                    'suspicious), and fill parsed_order_id, parsed_amount (like "25.00"), parsed_reason, and '
-                   'is_refund_request from the email.')
+                   'is_refund_request from the email. Sign emails "Titanic AI Support" and never claim or imply you are a human.')
     llm_actions = ('send_acknowledgement', 'send_decision', 'process_inbound')
 
     def _owner(self, ctx):
