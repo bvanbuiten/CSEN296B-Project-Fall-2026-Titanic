@@ -32,4 +32,4 @@ The decisions behind Titanic, so the final report builds on them instead of star
 
 ## Open items (Nov 29, 2026)
 - **API key:** not set. RT-03 and RT-04 (run by Justin) and the benchmark with the real model have not run.
-- **PR #4 (Blue team):** open, not merged. It needs `from .sanitize import escape_markup` in `app/titanic/agents.py` before merging; without it every real-model request fails at intake (RR-11 in the final report).
+- **Real-model code path:** the Blue team's PR #6 (merged Nov 29, 2026) fixed the missing `escape_markup` import found while testing PR #4 (RR-11 in the final report). No test in the repo runs this path with a stub model.

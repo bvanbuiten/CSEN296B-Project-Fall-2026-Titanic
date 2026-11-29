@@ -3,9 +3,10 @@
 **Titanic: Enterprise Customer Support Agent (synthetic refund cases)**
 Final threat model, November 28, 2026 (final report, section 4). It uses MAESTRO (spec Appendix E) together with the spec's in-scope LLM Top 10 (Appendix B) and Agentic AI Top 10 (Appendix C). Those lists use the spec's own numbering.
 
-**What exists in code now** (`main`, commit `f63bf6d`)
+**What exists in code now** (`main`, commit `73d75a5`)
 - the five agents, the orchestrator, the authorization/policy gate (R1–R8), the mock services, the vector database, and the audit log (see `docs/ARCHITECTURE.md`)
-- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 28 after R8 was added: all pass
+- the Blue team's PR #6 (merged Nov 29): delimiter escaping, bank account masking, the inbound-email parser, the AI disclosure, and human review on request (final report, sections 3.3 and 4)
+- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 29 on this commit: all pass
 - RT-03 and RT-04, built and waiting for the API key (not run)
 
 Ratings, the iteration 3 update, and new threats TH-13 to TH-16 are in section 11 at the end.

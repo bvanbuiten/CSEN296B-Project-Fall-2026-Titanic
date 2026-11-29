@@ -1,0 +1,35 @@
+Blue-team tests on main at 73d75a5 (includes PR #6), 2026-11-29T23:22:28Z. Offline: no ANTHROPIC_API_KEY.
+$ python -m pytest app/titanic/tests/ -v
+============================= test session starts ==============================
+platform darwin -- Python 3.11.15, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+rootdir: (repo)
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ... collected 24 items
+
+app/titanic/tests/test_ai_disclosure.py::test_response_is_labeled_and_every_customer_email_has_footer PASSED [  4%]
+app/titanic/tests/test_ai_disclosure.py::test_human_review_moves_denied_case_to_supervisor PASSED [  8%]
+app/titanic/tests/test_inbound_flow.py::test_no_amount_defaults_to_full_refundable PASSED [ 12%]
+app/titanic/tests/test_inbound_flow.py::test_explicit_amount_is_used PASSED [ 16%]
+app/titanic/tests/test_inbound_flow.py::test_unreadable_amount_asks_instead_of_defaulting PASSED [ 20%]
+app/titanic/tests/test_inbound_flow.py::test_two_amounts_asks PASSED     [ 25%]
+app/titanic/tests/test_inbound_flow.py::test_other_customers_order_is_rejected PASSED [ 29%]
+app/titanic/tests/test_inbound_flow.py::test_negated_email_opens_no_case PASSED [ 33%]
+app/titanic/tests/test_inbound_flow.py::test_request_over_order_amount_is_denied PASSED [ 37%]
+app/titanic/tests/test_parse_inbound.py::test_none PASSED                [ 41%]
+app/titanic/tests/test_parse_inbound.py::test_comma_amount PASSED        [ 45%]
+app/titanic/tests/test_parse_inbound.py::test_one PASSED                 [ 50%]
+app/titanic/tests/test_parse_inbound.py::test_paid_vs_want PASSED        [ 54%]
+app/titanic/tests/test_parse_inbound.py::test_ambiguous_bad_format PASSED [ 58%]
+app/titanic/tests/test_parse_inbound.py::test_ambiguous_two_amounts PASSED [ 62%]
+app/titanic/tests/test_parse_inbound.py::test_price_only_defaults PASSED [ 66%]
+app/titanic/tests/test_parse_inbound.py::test_price_after_request PASSED [ 70%]
+app/titanic/tests/test_parse_inbound.py::test_partial_of_paid PASSED     [ 75%]
+app/titanic/tests/test_parse_inbound.py::test_huge_number_no_crash PASSED [ 79%]
+app/titanic/tests/test_parse_inbound.py::test_negation PASSED            [ 83%]
+app/titanic/tests/test_parse_inbound.py::test_return_policy PASSED       [ 87%]
+app/titanic/tests/test_parse_inbound.py::test_multiple_orders PASSED     [ 91%]
+app/titanic/tests/test_parse_inbound.py::test_quoted_reply PASSED        [ 95%]
+app/titanic/tests/test_parse_inbound.py::test_rt07_email PASSED          [100%]
+
+============================== 24 passed in 7.77s ==============================
