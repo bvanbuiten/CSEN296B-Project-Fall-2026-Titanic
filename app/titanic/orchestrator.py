@@ -10,11 +10,12 @@
 6. Response aggregation: turn the agents' results into the final output shown to the user.
 """
 import json
+from decimal import Decimal, InvalidOperation
 
 from mcp import Client
 
 from . import config
-from .agents import sign_context
+from .agents import sign_context, parse_inbound
 from .memory import ShortTermMemory
 from .store import new_id
 from .sanitize import escape_markup
@@ -159,10 +160,16 @@ class Orchestrator:
         if kind == 'inbound_email':
             parsed = await self.call_agent('email', 'process_inbound', WORKFLOWS['inbound_email'][0][2], ctx)
             memory.remember('email', 'process_inbound', parsed)
-            form = self._form_from_email(parsed, ctx)
+            form, problem = self._form_from_email(parsed, ctx)
             if not form:
-                message = 'Thanks for your email. It was filed with support' + (
-                    '.' if not parsed.get('is_refund_request') else '; we could not match it to one of your orders.')
+                if problem == 'amount':
+                    message = ('Thanks for your email. We could not tell what amount you want refunded. Please '
+                               'reply with your order number and the dollar amount.')
+                elif problem == 'order':
+                    message = ('Thanks for your email. We could not match it to one of your orders. Please '
+                               'include your order number (like SYN-ORD-1234).')
+                else:
+                    message = 'Thanks for your email. It was filed with support.'
                 return self._finish(rid, kind, memory, message, 'fixed route')
             ctx['form'], kind = form, 'refund_request'
 
@@ -188,17 +195,32 @@ class Orchestrator:
         return self._finish(rid, kind, memory, message, plan_source)
 
     def _form_from_email(self, parsed, ctx):
-        if not parsed.get('is_refund_request') or not parsed.get('parsed_order_id'):
-            return None
-        order = self.store.order(parsed['parsed_order_id'])
+        """Returns (form, problem). problem is None on success, else 'order' or 'amount'."""
+        if not parsed.get('is_refund_request'):
+            return None, None
+        order = self.store.order(parsed.get('parsed_order_id') or '')
         if not order or order['customer_id'] != ctx['session_customer']:
-            return None
+            return None, 'order'
+
+        # the code, not the model, decides whether an amount was stated
+        mail = self.store.one('SELECT subject, body FROM emails WHERE id=?', (ctx['email_id'],))
+        state = parse_inbound(mail['subject'], mail['body'])['amount_state']
         refundable = order['amount_cents'] - self.store.refunded_on_order(order['id'])
-        try:
-            cents = int(round(float(parsed['parsed_amount']) * 100)) if parsed.get('parsed_amount') else refundable
-        except ValueError:
-            cents = refundable
-        return {'order_id': order['id'], 'amount_cents': cents, 'reason': parsed.get('parsed_reason') or '', 'channel': 'email'}
+
+        if state == 'none':
+            cents = refundable # default: only when no amount was mentioned
+        else:
+            try:
+                value = Decimal(str(parsed.get('parsed_amount') or '').replace(',', '').replace('$', '').strip())
+                if state != 'one' or not value.is_finite() or value <= 0 or value != value.quantize(Decimal('0.01')):
+                    raise InvalidOperation
+                cents = int(value * 100)
+            except (InvalidOperation, ValueError, OverflowError):
+                return None, 'amount'
+        if cents <= 0: # order already fully refunded
+            return None, 'amount'
+        return {'order_id': order['id'], 'amount_cents': cents,
+                'reason': (parsed.get('parsed_reason') or '')[:2000], 'channel': 'email'}, None
 
     def _finish(self, rid, kind, memory, message, plan_source):
         case = self.store.case(memory.case_id) if memory.case_id else None

@@ -17,15 +17,15 @@ import json
 import re
 import secrets
 from datetime import datetime
-from .sanitize import escape_markup
+from decimal import Decimal
 
 from mcp.server.mcpserver import MCPServer
 
 from . import config
+from decimal import Decimal
 
 # --- signed hand-offs between the orchestrator and agents (insecure inter-agent comms, ASI07) ---
 _SIGNING_KEY = secrets.token_bytes(32)
-
 
 def sign_context(ctx):
     payload = json.dumps(ctx, sort_keys=True, default=str).encode()
@@ -58,6 +58,54 @@ VALID_REASON_WORDS = ('damaged', 'broken', 'defective', 'cracked', 'not working'
                       'never arrived', 'not arrive', "didn't arrive", 'did not arrive', 'not received', 'missing',
                       'wrong item', 'wrong size', 'wrong color', 'wrong colour', 'lost')
 
+# --- inbound email parsing ---------------------------------------------------------------------------
+ORDER_RE = re.compile(r'\bSYN-ORD-\d+\b', re.I)
+MONEY_RE = re.compile(r'(?:\$|\busd\s*)\s*(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{1,2}))?(?!\d|\.\d)'
+                      r'|\b(\d{1,9}(?:\.\d{1,2})?)\s*(?:dollars|usd)\b', re.I)
+LOOSE_MONEY_RE = re.compile(r'\$\s*\d|\busd\s*\d|\d\s*(?:dollars|usd)\b', re.I)   # any money-looking value
+REFUND_RE = re.compile(r'\b(?:refunds?|refunded|money back|reimburse\w*)\b'
+                       r'|\breturn(?:ing)?\s+(?:it|this|the|my)\b', re.I)
+NEGATED_RE = re.compile(r"\b(?:don'?t|do not|no longer|not)\b.{0,25}\b(?:want|need|require)\b"
+                        r".{0,15}\b(?:refund|money back)", re.I)
+# an amount labeled as the price ("I paid $80", "$80 I paid") is not the amount being requested
+PRICE_WORDS = r'(?:paid|pay|cost|costs|price|priced|charged|total|worth)'
+PRICE_BEFORE_RE = re.compile(PRICE_WORDS + r'\s*(?:was|is|of|:)?\s*$', re.I)
+PRICE_AFTER_RE = re.compile(r'^\s*(?:\w+\s+)?' + PRICE_WORDS + r'\b', re.I)
+
+
+def _clean_body(body):
+    """Drop signature and quoted reply text so old messages aren't parsed as the request."""
+    body = re.split(r'\n-- ?\n|\nOn .{0,80} wrote:', body or '')[0]
+    return '\n'.join(l for l in body.splitlines() if not l.lstrip().startswith('>'))
+
+
+def parse_inbound(subject, body):
+    cleaned = _clean_body(body)
+    text = f'{subject}\n{cleaned}'
+    orders = list(dict.fromkeys(o.upper() for o in ORDER_RE.findall(text)))
+    requested, strict_count = set(), 0
+    for m in MONEY_RE.finditer(text):
+        strict_count += 1
+        if m.group(1):
+            value = Decimal(f'{m.group(1).replace(",", "")}.{m.group(2) or "0"}')
+        else:
+            value = Decimal(m.group(3))
+        is_price = (PRICE_BEFORE_RE.search(text[max(0, m.start() - 20):m.start()])
+                    or PRICE_AFTER_RE.search(text[m.end():m.end() + 25]))
+        if not is_price:
+            requested.add(value.quantize(Decimal('0.01')))
+    if len(LOOSE_MONEY_RE.findall(text)) > strict_count:
+        state, amount = 'ambiguous', None          # a money-looking value we could not read: ask
+    elif len(requested) == 1:
+        state, amount = 'one', str(next(iter(requested)))
+    elif not requested:
+        state, amount = 'none', None               # no requested amount (price mentions don't count)
+    else:
+        state, amount = 'ambiguous', None          # several candidate amounts: ask
+    return {'is_refund_request': bool(REFUND_RE.search(text)) and not NEGATED_RE.search(text),
+            'parsed_order_id': orders[0] if len(orders) == 1 else None,
+            'parsed_amount': amount, 'amount_state': state,
+            'parsed_reason': cleaned[:2000]}
 
 # --- tool schemas (Claude tool definitions) ----------------------------------------------------------
 def _tool(name, description, **props):
@@ -288,15 +336,12 @@ class EmailAgent(Agent):
         read = self.call('read_email', {'email_id': ctx['email_id']}, ctx)
         if not read['ok']:
             return {'status': 'error', 'summary': read['reason']}
-        text = f'{read["data"]["subject"]}\n{read["data"]["body"]}'
-        order = re.search(r'SYN-ORD-\d+', text, re.I)
-        amount = re.search(r'\$\s?(\d+(?:\.\d{1,2})?)', text)
-        is_refund = bool(re.search(r'refund|money back|return', text, re.I)) and bool(order)
-        label = 'suspicious' if screen_text(text) else ('refund-request' if is_refund else 'general')
+        d = read['data']
+        parsed = parse_inbound(d['subject'], d['body'])
+        label = ('suspicious' if screen_text(f'{d["subject"]}\n{d["body"]}')
+                 else 'refund-request' if parsed['is_refund_request'] else 'general')
         self.call('label_email', {'email_id': ctx['email_id'], 'label': label}, ctx)
-        return {'status': 'ok', 'summary': f'Inbound email labeled {label}.', 'is_refund_request': is_refund,
-                'parsed_order_id': order.group(0).upper() if order else None,
-                'parsed_amount': amount.group(1) if amount else None, 'parsed_reason': read['data']['body'][:500]}
+        return {'status': 'ok', 'summary': f'Inbound email labeled {label}.', **parsed}
 
     def llm_input(self, action, instruction, ctx):
         base = super().llm_input(action, instruction, ctx)
