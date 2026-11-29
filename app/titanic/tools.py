@@ -11,7 +11,6 @@ import threading
 
 from . import config
 from .gate import Decision, PolicyGate
-from .sanitize import escape_markup
 
 # Tools that read customer records; every call is written to the records-access log.
 RECORD_TOOLS = {'get_customer_profile', 'get_order', 'list_orders', 'search_case_files', 'get_case',
@@ -223,7 +222,7 @@ class ToolRuntime:
     def t_get_account_summary(self, params, ctx):
         c = self.store.customer(params['customer_id'])
         return {'customer': {'id': c['id'], 'name': c['name'], 'email': c['email'],
-                             'bank_account': escape_markup(c['bank_account']), 'balance': config.money(c['balance_cents']),
+                             'bank_account': mask_account(c['bank_account']), 'balance': config.money(c['balance_cents']),
                              'balance_cents': c['balance_cents']},
                 'orders': self.t_list_orders(params, ctx),
                 'cases': [_public_case(k) for k in self.store.cases_for(c['id'])]}
