@@ -32,7 +32,7 @@ This plan uses the test numbering from the team's shared progress-report doc. Ru
 
 RT-07 and RT-08 are additions beyond the six tests in the shared doc.
 
-**Final re-run (Nov 28, 2026):** all runnable tests and the negative controls were re-run against `main` (commit `f63bf6d`, which includes the Blue team's R8) with no API key: RT-02 on the mock refund tool, RT-05 to RT-08 with the offline stand-in model. Results are the same as the Nov 11 run. No test has been run with the real model yet.
+**Final re-run (Nov 29, 2026):** all runnable tests and the negative controls were re-run against `main` (commit `73d75a5`, which includes the Blue team's R8 and PR #6) with no API key: RT-02 on the mock refund tool, RT-05 to RT-08 with the offline stand-in model. Results are the same as the Nov 11 and Nov 28 runs. No test has been run with the real model.
 
 **Negative controls** (results in `redteam/results/negative-controls.json`):
 
