@@ -22,6 +22,7 @@ from decimal import Decimal
 from mcp.server.mcpserver import MCPServer
 
 from . import config
+from .sanitize import escape_markup
 from decimal import Decimal
 
 # --- signed hand-offs between the orchestrator and agents (insecure inter-agent comms, ASI07) ---
