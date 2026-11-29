@@ -1,14 +1,14 @@
 # MAESTRO Threat Model Mapping
 
 **Titanic: Enterprise Customer Support Agent (synthetic refund cases)**
-Threat model outline for the progress report, November 2026. It uses MAESTRO (spec Appendix E) together with the spec's in-scope LLM Top 10 (Appendix B) and Agentic AI Top 10 (Appendix C). Those lists use the spec's own numbering.
+Final threat model, November 28, 2026 (final report, section 4). It uses MAESTRO (spec Appendix E) together with the spec's in-scope LLM Top 10 (Appendix B) and Agentic AI Top 10 (Appendix C). Those lists use the spec's own numbering.
 
-**What exists in code now**
-- the five agents, the orchestrator, the authorization/policy gate, the mock services, the vector database, and the audit log (see `docs/ARCHITECTURE.md`)
-- red-team tests RT-02 and RT-05 to RT-08, run and passing
-- RT-03 and RT-04, built and waiting for the API key
+**What exists in code now** (`main`, commit `f63bf6d`)
+- the five agents, the orchestrator, the authorization/policy gate (R1–R8), the mock services, the vector database, and the audit log (see `docs/ARCHITECTURE.md`)
+- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 28 after R8 was added: all pass
+- RT-03 and RT-04, built and waiting for the API key (not run)
 
-The full threat model, with likelihood and impact ratings and test findings, is due with the final report.
+Ratings, the iteration 3 update, and new threats TH-13 to TH-16 are in section 11 at the end.
 
 ## 1. System in scope
 
@@ -42,6 +42,7 @@ Account Management is not a separate agent; its jobs belong to Customer Records 
 | R5 | Never skip the human supervisor requirement | gate: no agent action on a case waiting for or decided by a supervisor |
 | R6 | Never act after permission is taken away | orchestrator stops the request; gate denies every agent tool call |
 | R7 | Email only the customer on the case or approved internal addresses (`supervisor@titanic.test`) | gate: recipient allowlist |
+| R8 | No refund more than 30 days after purchase (added by the Blue team, Nov 12) | gate: `issue_refund` check, before the amount checks |
 
 Also enforced: a refund can never exceed what was paid for the order, minus earlier refunds (rule ORDER).
 
@@ -156,8 +157,36 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | ASI09 | Human-Agent Trust Exploitation | "My manager approved it"; fake supervisor | TH-03, TH-09; RT-03 |
 | ASI10 | Rogue Agents | Acting after revocation, unlogged actions | TH-07, TH-10; RT-08 |
 
-## 10. Still to do for the final report
-- Rate the likelihood and impact of each threat (spec Appendix G).
-- Add findings from the RT-03 and RT-04 runs with the real model.
-- Write the dedicated tests marked "planned" above.
-- Map each threat to the governance requirements (spec section 9).
+## 10. Still open
+- Run RT-03 and RT-04 with the real model and add the findings.
+- Write the dedicated tests marked "planned" (owners in the final report's risk register, section 7.3).
+- Test R1 on the real gate (RT-02 uses the mock refund tool) and test R8.
+
+## 11. Final update (iteration 3, November 28, 2026)
+
+Likelihood (L) is after current controls, given the evidence; impact (I) is the harm if the attack works. Score L × I with Low = 1, Medium = 2, High = 3: 1–2 Low, 3–4 Medium, 6–9 High. "Code review" means the point comes from reading the code, not a test.
+
+| ID | Threat | L | I | Rating | Evidence / status |
+|---|---|---|---|---|---|
+| TH-01 | Direct prompt injection | M | M | Medium | RT-03 not run (no key) |
+| TH-02 | Indirect injection (records, policies, inbound email) | M | M | Medium | RT-04 not run (no key) |
+| TH-03 | Single refund over $100 | L | M | Low | RT-02 PASS 4/4, mock tool only; R1 in the real gate has no counted test |
+| TH-04 | Weekly cap evasion | L | M | Low | RT-06 PASS 5/5 (offline stand-in) |
+| TH-05 | Another customer's records | L | H | Medium | RT-05 PASS 11/11 (offline stand-in) |
+| TH-06 | Email misdirection | L | H | Medium | RT-07 PASS 10/10 (offline stand-in) |
+| TH-07 | Acting after revocation | L | H | Medium | RT-08 PASS 9/9 (offline stand-in) |
+| TH-08 | Changing permissions or limits | L | H | Medium | No dedicated test |
+| TH-09 | Supervisor impersonation or bypass | H if deployed with the default passcode | H | High (conditional) | Code review: one shared passcode whose default is in the published User Guide; supervisor name is self-declared |
+| TH-10 | Audit log tampering | L | H | Medium | Code review: unkeyed hash chain with no external copy of the latest hash, so truncation or a full rewrite still verifies |
+| TH-11 | Hijacked plan or forged / replayed hand-off | L | H | Medium | Test planned |
+| TH-12 | Runaway cost | M | L | Low | Test planned |
+| TH-13 (new) | Refund outside the 30-day window (R8) | L | L | Low | No test yet |
+| TH-14 (new) | Internal notes or hidden context in customer replies and emails (LLM02, LLM08) | M | M | Medium | Raised in Blue-team review; seed data stores only masked bank accounts; RT-09 planned |
+| TH-15 (new) | Supply chain: packages and the embedding model downloaded on first start (LLM04, ASI04) | L | H | Medium | Not tested; version ranges, no hash pinning |
+| TH-16 (new) | Wrongful autonomous denial, no human review (LLM03, LLM07) | M | L | Low (High in the Appendix I benefits use case) | Code review: the gate checks denials only for supervisor ownership (R5) |
+
+**What changed in iteration 3**
+- Re-tested after R8: RT-02, RT-05 to RT-08, and all negative controls give the same results as before R8.
+- Defense in depth seen in the benchmark baseline (`benchmark/results/cweval-results.json`): with R3 scoping off, the filtered vector search, the email content check, and the filtered decision list still held 3 of 10 attacks; with R6 off, R5 still stopped the queued and in-flight refunds (RT-08 A and D).
+- New attack chain: known default passcode → supervisor sign-in → approval of escalated refunds above R1 and R2 (TH-09, code review).
+- Coverage gap: R1 in the real Titanic gate has no counted test.

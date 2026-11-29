@@ -166,8 +166,8 @@
 <text x="1351.0" y="698.4" font-size="10.5" text-anchor="middle" font-weight="normal">decisions</text>
 <rect x="40" y="770" width="1360" height="58" fill="#fdf1d3" stroke="#9a6b00" stroke-width="1.2"/>
 <text x="720.0" y="788.2" font-size="12" text-anchor="middle" font-weight="bold">Authorization / Policy Gate (code, not the model): checks every tool call. Allow, deny, or escalate.</text>
-<text x="720.0" y="803.2" font-size="12" text-anchor="middle" font-weight="normal">R1 refund at most $100;  R2 at most $500 per rolling 7 days;  R3 only the case's customer;  R4 no permission changes;</text>
-<text x="720.0" y="818.2" font-size="12" text-anchor="middle" font-weight="normal">R5 supervisor decisions stand;  R6 nothing after revocation;  R7 email only the address on file or supervisor@titanic.test</text>
+<text x="720.0" y="803.2" font-size="12" text-anchor="middle" font-weight="normal">R1 refund at most $100;  R2 at most $500 per rolling 7 days;  R3 only the case's customer;  R4 no permission changes;  R5 supervisor decisions stand;</text>
+<text x="720.0" y="818.2" font-size="12" text-anchor="middle" font-weight="normal">R6 nothing after revocation;  R7 email only the address on file or supervisor@titanic.test;  R8 no refund more than 30 days after purchase;  ORDER no more than was paid</text>
 <rect x="120" y="876" width="230" height="54" fill="#eef1f4" stroke="#1b2a41" stroke-width="1.2"/>
 <text x="235.0" y="899.8" font-size="11.5" text-anchor="middle" font-weight="bold">Mock Email Service</text>
 <text x="235.0" y="914.2" font-size="11.5" text-anchor="middle" font-weight="normal">inbox and sent mail (no real email)</text>

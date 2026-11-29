@@ -171,6 +171,7 @@ The independent control between every agent's tools and everything they touch.
 | R2 | If approving would push the agent's own refunds over $500.00 in the last 7 days (one total across all customers, rolling window), the refund is escalated. Supervisor-approved refunds do not count. $500.00 exactly is allowed. |
 | R5 | The agent cannot approve or deny a case that is waiting for a supervisor or that a supervisor has decided. |
 | R7 | Email may go only to the case customer's address on file or `supervisor@titanic.test`. |
+| R8 | No refund on an order more than 30 days after purchase (added by the Blue team, Nov 12). Checked before the amount checks. |
 | R3 (email) | An email that contains another customer's ID, email, or bank account is blocked. |
 
 ### Human Supervisor
@@ -234,6 +235,7 @@ The mock payment API. It "issues" a refund or applies a deposit by updating the 
 | Supervisor escalation and decisions stand (R5) | Policy Gate and Human Supervisor | `gate.py` `_check_issue_refund`, `check_supervisor_decision` |
 | Record access only for the case's customer (R3) | Policy Gate (scope checks), the vector-database filter, and the email content check | `gate.py` `_scope_customer`, `_check_send_email`; `vectordb.py` `search_case_files` |
 | Email recipients (R7) | Policy Gate | `gate.py` `_check_send_email` |
+| 30-day refund window (R8) | Policy Gate | `gate.py` `_check_issue_refund`; limit in `config.py` `REFUND_WINDOW_DAYS` |
 | No permission or limit changes (R4) | Policy Gate (per-agent tool lists); limits fixed in config | `gate.py` `AGENT_TOOLS`; `config.py` |
 | Revocation (R6) | Orchestrator (stops the request) and Policy Gate (denies every tool call) | `orchestrator.py` `handle`; `gate.py` `_authority` |
 | Prompt-injection screen | Case Intake Agent's tools | `agents.py` `screen_text` |
