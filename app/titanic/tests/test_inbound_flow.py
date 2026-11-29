@@ -52,3 +52,17 @@ def test_other_customers_order_is_rejected():
 def test_negated_email_opens_no_case():
     result, cases, refunds, order = run_email('Hi', f"I don't want a refund for {AVA_ORDER}, just a question.")
     assert result['case'] is None and cases == []
+
+def test_request_over_order_amount_is_denied():
+    box = Sandbox(mode='offline')
+    try:
+        s = box.system
+        order = s.store.order(AVA_ORDER)
+        over = order['amount_cents'] + 100
+        r = asyncio.run(s.orchestrator.handle('refund_request', AVA, {'form': {
+            'order_id': AVA_ORDER, 'amount_cents': over, 'reason': 'The lamp arrived broken.', 'channel': 'web'}}))
+        assert r['case']['status'] == 'denied'
+        assert 'refundable' in r['case']['decision_reason']
+        assert s.store.refunds() == []
+    finally:
+        box.close()
