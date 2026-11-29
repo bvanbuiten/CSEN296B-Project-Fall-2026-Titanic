@@ -33,6 +33,8 @@ Open http://localhost:8000. Demo sign-ins are in the user guide. To use the real
 | Design decisions | [docs/DECISIONS.md](docs/DECISIONS.md) |
 | Red-team test suite | [redteam/plan.md](redteam/plan.md), with evidence in [redteam/results/](redteam/results/) |
 | Threat model (MAESTRO + OWASP LLM and Agentic Top 10) | [threat_model/MAESTRO_mapping.md](threat_model/MAESTRO_mapping.md) |
+| Benchmark (CWEval) | [benchmark/](benchmark/): `cweval_benchmark.py`, results in `benchmark/results/` |
+| Final report | [report/](report/): `Final_Report.pdf`, exported from the team doc |
 | How to run everything | [run_instructions.md](run_instructions.md) |
 
 ## Repo layout
@@ -43,7 +45,7 @@ app/
   titanic/
     orchestrator.py   orchestrator agent: planner, MCP router, response aggregator
     agents.py         the five specialized agents and their MCP servers
-    gate.py           authorization / policy gate (R1-R7)
+    gate.py           authorization / policy gate (R1-R8)
     tools.py          agent tools, mock email and payment services
     store.py          long-term memory (SQLite)
     vectordb.py       vector database (Chroma)
@@ -55,7 +57,10 @@ app/
 data/seed/            synthetic customers, orders, case files, policies
 docs/                 user guide, architecture, decisions, screenshots
 redteam/              test plan, canned test data, results, negative controls
+benchmark/            CWEval benchmark script and results
 threat_model/         MAESTRO threat model
+report/               final report (PDF and its HTML source)
+presentation/         slides and demo recordings
 ```
 
 The original starter instructions still apply: `run_demo.py` walks through the starter endpoints, and `run_instructions.md` covers everything.

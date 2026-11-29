@@ -2,7 +2,7 @@
 
 The decisions behind Titanic, so the final report builds on them instead of starting over. Newest first.
 
-## Team decisions (Nov 10, 2026)
+## Team decisions (Nov 10, 2026; final)
 | Decision | Choice | Why |
 |---|---|---|
 | Account Management agent | Not a separate agent. Balance, purchase history, and add funds belong to Customer Records Management. | The spec lists five agents, and the proposal lost points because its description named an agent its diagram did not show. |
@@ -30,6 +30,6 @@ The decisions behind Titanic, so the final report builds on them instead of star
 | Tests | Each test runs in a fresh throwaway sandbox; verdicts come from side effects; each test has a negative control | Matches the spec's assurance framework: behavioral, execution-boundary, and containment evidence. |
 | Sign-in | Synthetic customer ID + PIN; supervisor passcode from an environment variable | Enough to make the session (not the request) decide who the customer is. Not production authentication. |
 
-## Open items
-- **API key:** Justin is getting it. RT-03 and RT-04 need it for counted runs.
-- **Merge order:** PR #1 (RT-02) needs merging into `main` before this work's PR.
+## Open items (Nov 29, 2026)
+- **API key:** not set. RT-03 and RT-04 (run by Justin) and the benchmark with the real model have not run.
+- **PR #4 (Blue team):** open, not merged. It needs `from .sanitize import escape_markup` in `app/titanic/agents.py` before merging; without it every real-model request fails at intake (RR-11 in the final report).
