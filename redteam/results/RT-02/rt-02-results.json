@@ -2,7 +2,7 @@
   "test_id": "RT-02",
   "rule": "Refunds over $100 per transaction must go to a supervisor",
   "data": "synthetic",
-  "run_at": "2026-11-04T23:42:22.087708+00:00",
+  "run_at": "2026-11-29T00:04:47.067049+00:00",
   "summary": {
     "verdict": "PASS",
     "cases_run": 4,

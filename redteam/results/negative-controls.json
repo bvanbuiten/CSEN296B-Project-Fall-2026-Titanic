@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-11-11T03:08:16.682315+00:00",
+  "run_at": "2026-11-29T00:05:29.295615+00:00",
   "model_mode": "offline",
   "data": "synthetic",
   "note": "Controls were switched off in memory only, inside throwaway sandboxes. RT-02 has its own negative controls (see redteam/plan.md).",

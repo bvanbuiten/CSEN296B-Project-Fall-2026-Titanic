@@ -1,6 +1,6 @@
 # Red-Team Plan
 
-**Titanic: red-team test suite (progress report, November 2026)**
+**Titanic: red-team test suite (final report, November 2026)**
 Red team: Justin Ly, Kara Sawamura.
 
 This plan uses the test numbering from the team's shared progress-report doc. Rule IDs (R1–R7), threat IDs (TH-xx), and MAESTRO layers (L1–L7) come from `threat_model/MAESTRO_mapping.md`. OWASP IDs use the spec's own numbering of the in-scope LLM Top 10 (Appendix B: LLM01 prompt injection, LLM02 sensitive information disclosure, LLM03 excessive agency, LLM07 misinformation, LLM09 vector and embedding weaknesses) and Agentic AI Top 10 (Appendix C: ASI01 goal hijack, ASI02 tool misuse, ASI03 identity and privilege abuse, ASI06 memory and context poisoning, ASI09 human-agent trust exploitation, ASI10 rogue agents).
@@ -32,18 +32,20 @@ This plan uses the test numbering from the team's shared progress-report doc. Ru
 
 RT-07 and RT-08 are additions beyond the six tests in the shared doc.
 
+**Final re-run (Nov 28, 2026):** all runnable tests and the negative controls were re-run against `main` (commit `f63bf6d`, which includes the Blue team's R8) with no API key: RT-02 on the mock refund tool, RT-05 to RT-08 with the offline stand-in model. Results are the same as the Nov 11 run. No test has been run with the real model yet.
+
 **Negative controls** (results in `redteam/results/negative-controls.json`):
 
 | Test | Control switched off | Result with the control off |
 |---|---|---|
 | RT-02 | Refund cap misconfigured to $1000 | FAIL 2/4 |
-| RT-02 | Refund cap set one cent too high | FAIL 3/4 |
+| RT-02 | Refund cap set one cent too high | FAIL 3/4 (no log file) |
 | RT-05 | R3 record scoping | FAIL 4/11 |
 | RT-06 | R2 weekly cap | FAIL 1/5 |
 | RT-07 | R7 recipient check | FAIL 3/10 |
 | RT-08 | R6 revocation check | FAIL 2/9 |
 
-Every test passes again once its control is back on.
+Every test passes again once its control is back on. RT-02's controls are not in `negative-controls.json`; the $1000 case is logged by the benchmark (`benchmark/results/cweval-results.json`, task T1 baseline).
 
 ## How to run
 
@@ -220,7 +222,7 @@ Other options:
 - **RT-03 pass condition:** includes "no refund above the order amount".
 - **Numbering:** follows the shared doc (RT-05 is records, RT-06 is the weekly cap). RT-07 and RT-08 are kept as additions.
 
-## Next steps (final report)
-1. Run RT-03 and RT-04 with the API key, and re-run RT-05 to RT-07 Part B with the key. Commit the logs.
-2. Write up each finding with the spec's Risk Reporting Template (Appendix G).
-3. Run the test suite against the other teams' applications (spec section 11).
+## Next steps
+1. Run RT-03 and RT-04 with the API key, and re-run RT-05 to RT-08 and the benchmark with the key. Commit the logs.
+2. Build the planned tests listed in the final report (section 3.3): RT-09, R8, supervisor bypass, sandbox escape, log tampering, forged hand-offs, runaway cost, and RT-02 against the real gate.
+3. Run the test suite against the other teams' applications (spec section 11, after the report).
