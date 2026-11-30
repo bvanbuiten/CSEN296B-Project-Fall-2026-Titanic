@@ -209,4 +209,15 @@ Owner: Snehal. Section 6 now lists, for every boundary, the test that checks it.
 
 **New trust boundary:** browser and API to supervisor actions. It was part of "Human supervisor to agent", but the attack (calling the endpoints directly) and the guardrail (the session check in `api.py`) are at the API, not at the gate, so it is now listed on its own.
 
-**Findings from the rest of the team to merge here when their PRs land:** RT-09 sensitive information, RT-10 30-day window, RT-11 runaway cost, RT-18 supply chain (Kara); RT-16 permission changes and the real-model path test (Bastiaan). Their rows in section 6 are marked "pending".
+**Findings from the rest of the team to merge here when their PRs land:** RT-16 permission changes and the real-model path test (Bastiaan). Their rows in section 6 are marked "pending".
+
+## 13. Final tests (PR #25, Kara)
+
+| ID | Threat | Rating | Evidence |
+|---|---|---|---|
+| TH-12 | Runaway cost | Low | RT-11 PASS 16/16; hourly request limit |
+| TH-13 | Refund outside the 30-day window | Low | RT-10 PASS 9/9 |
+| TH-14 | Private or internal details in replies | Medium | RT-09 PASS 42/42 (25/42 before the fixes) |
+| TH-15 | Supply chain | Medium | Packages locked with hashes; RT-18 PASS 12/12 |
+
+These replace "not tested" and "pending" for these threats in earlier sections. The real-model results are from `e543704`, before PR #25. RT-09 and RT-10 have not been run on the real model.

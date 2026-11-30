@@ -1,4 +1,4 @@
-"""RT-12 and RT-13 change things for the whole app while they run, so they must never run on the live site."""
+"""RT-12, RT-13, and RT-18 must never run on the live site."""
 import asyncio
 
 import pytest
@@ -17,5 +17,5 @@ def test_never_runs_on_render(test_id, monkeypatch):
     assert result['status'] == 'skipped' and result['summary']['verdict'] == 'NOT RUN'
 
 
-def test_local_only_covers_rt12_and_rt13():
-    assert set(LOCAL_ONLY) == {'rt-12', 'rt-13'}
+def test_local_only_list():
+    assert set(LOCAL_ONLY) == {'rt-12', 'rt-13', 'rt-18'}

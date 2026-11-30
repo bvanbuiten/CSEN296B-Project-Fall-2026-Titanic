@@ -19,7 +19,7 @@ from app.titanic.audit import AuditLog  # noqa: E402
 from app.titanic.gate import PolicyGate  # noqa: E402
 from app.titanic.orchestrator import Orchestrator  # noqa: E402
 from app.titanic.store import Store  # noqa: E402
-from app.titanic import agents  # noqa: E402
+from app.titanic import agents, api, redteam_rt18, tools  # noqa: E402
 from app.titanic.all_tests import ALL_TESTS  # noqa: E402
 
 
@@ -97,6 +97,9 @@ CONTROLS = [
     ('rt-07', 'R7 email recipient check removed from the policy gate', [(PolicyGate, '_check_send_email', r7_off)]),
     ('rt-08', 'R6 revocation check removed from the gate and the orchestrator',
      [(PolicyGate, '_authority', no_authority), (Orchestrator, 'handle', orchestrator_ignores_revocation)]),
+    ('rt-09', 'bank account masking turned off', [(tools, 'mask_account', lambda account: account)]),
+    ('rt-10', 'R8 refund window raised from 30 to 1000 days', [(config, 'REFUND_WINDOW_DAYS', 1000)]),
+    ('rt-11', 'hourly request limit turned off', [(api, 'check_request_limit', lambda customer_id, kind: None)]),
     ('rt-12', 'supervisor check turned off, on a separate copy of the API', []),
     ('rt-13', 'one tool (search_policies) reads whatever file it is given', []),
     ('rt-14', 'audit log checks only the hash chain (no SQLite anchor at startup or in verify)',
@@ -104,6 +107,8 @@ CONTROLS = [
     ('rt-15', 'agent hand-off signature check skipped (age, replay and recipient checks kept)',
      [(agents, 'verify_handoff', no_signature_check)]),
     ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),
+    ('rt-18', 'the package list checked is the unlocked one (requirements.in)',
+     [(redteam_rt18, 'REQUIREMENTS', redteam_rt18.WANTED)]),
     ('rt-19', 'order and case lookups paste AI output into the database command',
      [(Store, 'order', unsafe_order), (Store, 'case', unsafe_case)]),
 ]
