@@ -43,3 +43,10 @@ def test_supervisor_can_run_tests(client):
 def test_other_pages_stay_open(client):
     assert client.get('/health').status_code == 200
     assert client.get('/').status_code == 200
+
+
+def test_portal_buttons_send_the_supervisor_sign_in():
+    """The portal's test buttons must pass the saved supervisor token, or every run fails with "Please sign in."."""
+    page = (api.UI_DIR / 'supervisor.html').read_text()
+    calls = [line for line in page.splitlines() if "'/tests/'" in line]
+    assert calls and all('tokenKey: TK' in line for line in calls)
