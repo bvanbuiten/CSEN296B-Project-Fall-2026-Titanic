@@ -117,7 +117,7 @@ gate = box('gate', 40, 770, 1360, 58,
            'R1 refund at most $100;  R2 at most $500 per rolling 7 days;  R3 / SCOPE only the case\'s customer;  TOOL / R4 only '
            'its own tools, no permission changes;  R5 supervisor decisions stand;  R6 nothing after revocation;\n'
            'R7 email only the address on file or supervisor@titanic.test;  R8 no refund more than 30 days after purchase;  '
-           'ORDER no more than was paid;  FLAG reason needed to escalate at intake;  INPUT no malformed calls', 'gate')
+           'ORDER no more than was paid;  FLAG reason needed to escalate at intake;  INPUT no malformed calls;  LEAK no internal details in email', 'gate')
 for tl in tool_boxes:
     edge([tl['b'], (tl['b'][0], gate['y'])], color=AMBER, start=True)
 label(943, 760, 'tool call down, allow / deny + result up', AMBER, 10.5, 'middle')

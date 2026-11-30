@@ -175,6 +175,7 @@ The independent control between every agent's tools and everything they touch.
 | R8 | No refund on an order more than 30 days after purchase (added by the Blue team, Nov 12). Checked before the amount checks. |
 | FLAG | Intake cannot send a case to a supervisor unless it was flagged with a reason first. This stops normal requests from being held up with no recorded reason. |
 | INPUT | A malformed tool call (a missing field, the wrong type, or a value the database cannot accept) is refused and logged, never run. |
+| LEAK | An email to the customer is blocked if it has internal rule or system wording. An email with a full bank account number is also blocked (PR #14). |
 | R3 (email) | An email that contains another customer's ID, email, or bank account is blocked. |
 
 ### Human Supervisor
