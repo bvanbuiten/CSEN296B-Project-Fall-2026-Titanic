@@ -132,7 +132,8 @@ class ToolRuntime:
     def _customer_case(self, case):
         """A case as the customer may see it: same keys as _public_case, but no internal reason, flags or assignee."""
         out = _public_case(case)
-        out.update(decision_reason=self.store.public_reason(case), flags=[], assigned_to=None)
+        out.update(decision_reason=self.store.public_reason(case), flags=[], assigned_to=None,
+                   human_reviewed=bool(self.store.supervisor_decision(case['id'])))
         return out
     
     # --- intake tools ---------------------------------------------------------------------------
