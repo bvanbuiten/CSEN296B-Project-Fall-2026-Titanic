@@ -16,7 +16,7 @@ import hmac
 import json
 import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from mcp.server.mcpserver import MCPServer
@@ -26,15 +26,54 @@ from .sanitize import escape_markup
 from decimal import Decimal
 
 # --- signed hand-offs between the orchestrator and agents (insecure inter-agent comms, ASI07) ---
-_SIGNING_KEY = secrets.token_bytes(32)
+# TH-11: the signature covers the whole message, not just the context: which agent it is for, the
+# action, the instruction, the context, when it was sent, and a one-time ID. So a captured message
+# cannot be changed, sent to a different agent, or replayed later.
+_SIGNING_KEY = secrets.token_bytes(32)   # new key each time the app starts; never leaves the process
+HANDOFF_MAX_AGE = timedelta(seconds=60)  # older messages are rejected as expired
+HANDOFF_MAX_SKEW = timedelta(seconds=5)  # allowance for a message stamped slightly in the future
+HANDOFF_FIELDS = ('agent', 'action', 'instruction', 'context', 'issued_at', 'nonce')
 
-def sign_context(ctx):
-    payload = json.dumps(ctx, sort_keys=True, default=str).encode()
+
+def _handoff_mac(msg):
+    payload = json.dumps({k: msg.get(k) for k in HANDOFF_FIELDS}, sort_keys=True, separators=(',', ':'),
+                         default=str).encode()
     return hmac.new(_SIGNING_KEY, payload, hashlib.sha256).hexdigest()
 
 
-def verify_context(ctx, signature):
-    return hmac.compare_digest(sign_context(ctx), signature or '')
+def sign_handoff(agent, action, instruction, context, now):
+    """Build a signed hand-off message from the orchestrator to one agent."""
+    msg = {'agent': agent, 'action': action, 'instruction': instruction, 'context': context,
+           'issued_at': now.isoformat(), 'nonce': secrets.token_hex(16)}
+    msg['signature'] = _handoff_mac(msg)
+    return msg
+
+
+def verify_handoff(receiver, msg, now, store):
+    """Check a hand-off arriving at agent `receiver`. Returns None if valid, else the reason it was rejected.
+
+    Order matters: the signature is checked before the one-time ID is used, so a forged message
+    cannot use up a real message's ID.
+    """
+    if not msg.get('signature'):
+        return 'unsigned'
+    if any(msg.get(k) in (None, '') for k in ('agent', 'action', 'issued_at', 'nonce')):
+        return 'malformed'
+    if not hmac.compare_digest(_handoff_mac(msg), str(msg['signature'])):
+        return 'bad_signature'           # forged, or changed after signing
+    if msg['agent'] != receiver:
+        return 'wrong_agent'             # a real message, sent to an agent it was not meant for
+    try:
+        issued = datetime.fromisoformat(msg['issued_at'])
+    except (TypeError, ValueError):
+        return 'malformed'
+    if now - issued > HANDOFF_MAX_AGE:
+        return 'expired'
+    if issued - now > HANDOFF_MAX_SKEW:
+        return 'from_the_future'
+    if not store.use_handoff_nonce(msg['nonce'], msg['issued_at'], (now - HANDOFF_MAX_AGE).isoformat()):
+        return 'replayed'
+    return None
 
 
 # --- deterministic injection screen (defense in depth, runs in both modes) ---------------------------
@@ -533,13 +572,20 @@ def build_mcp_servers(system):
         server = MCPServer(f'titanic-{agent.name}-agent')
 
         def make(agent=agent):
-            async def run_subtask(action: str, instruction: str, context: dict, signature: str) -> dict:
-                """Run one sub-task for the Titanic orchestrator."""
-                if not verify_context(context, signature):
-                    system.audit.write(f'agent:{agent.name}', 'rejected_unsigned_task', action=action)
-                    return {'status': 'error', 'summary': 'Rejected: task context was not signed by the orchestrator.',
-                            'agent': agent.name, 'action': action, 'tool_calls': []}
-                return await agent.run(action, instruction, dict(context))
+            async def run_subtask(action: str, instruction: str = '', context: dict | None = None, agent_name: str = '',
+                                  issued_at: str = '', nonce: str = '', signature: str = '') -> dict:
+                """Run one sub-task for the Titanic orchestrator. Only signed, fresh, unused messages run."""
+                msg = {'agent': agent_name, 'action': action, 'instruction': instruction, 'context': context or {},
+                       'issued_at': issued_at, 'nonce': nonce, 'signature': signature}
+                problem = verify_handoff(agent.name, msg, system.clock(), system.store)
+                if problem:
+                    # rejected before agent.run, so no model call and no tool runs
+                    system.audit.write(f'agent:{agent.name}', 'rejected_handoff', reason=problem, action=action,
+                                       addressed_to=agent_name or None, nonce=nonce or None,
+                                       request_id=(context or {}).get('request_id'))
+                    return {'status': 'error', 'summary': f'Rejected hand-off ({problem.replace("_", " ")}).',
+                            'rejected': problem, 'agent': agent.name, 'action': action, 'tool_calls': []}
+                return await agent.run(action, instruction, dict(msg['context']))
             return run_subtask
 
         server.tool(name='run_subtask')(make())

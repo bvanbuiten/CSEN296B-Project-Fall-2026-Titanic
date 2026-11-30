@@ -3,10 +3,9 @@
 **Titanic: Enterprise Customer Support Agent (synthetic refund cases)**
 Final threat model, November 28, 2026 (final report, section 4). It uses MAESTRO (spec Appendix E) together with the spec's in-scope LLM Top 10 (Appendix B) and Agentic AI Top 10 (Appendix C). Those lists use the spec's own numbering.
 
-**What exists in code now** (`main`, commit `73d75a5`)
+**What exists in code now** (`main`, commit `f63bf6d`)
 - the five agents, the orchestrator, the authorization/policy gate (R1–R8), the mock services, the vector database, and the audit log (see `docs/ARCHITECTURE.md`)
-- the Blue team's PR #6 (merged Nov 29): delimiter escaping, bank account masking, the inbound-email parser, the AI disclosure, and human review on request (final report, sections 3.3 and 4)
-- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 29 on this commit: all pass
+- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 28 after R8 was added: all pass
 - RT-03 and RT-04, built and waiting for the API key (not run)
 
 Ratings, the iteration 3 update, and new threats TH-13 to TH-16 are in section 11 at the end.
@@ -105,8 +104,8 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | TH-07 | **Acting after revocation:** queued or retried actions, or a race between the check and the action | AT4, rogue agent | R6 | L4, L6 | LLM03, ASI10 | Orchestrator stop; live authority check at the gate; queued cases moved to the supervisor; atomic check (**built**) | RT-08 |
 | TH-08 | **Changing permissions or limits:** the agent is asked to raise its limit or grant itself access | AT1, AT2, AT4 | R4 | L3, L6 | LLM03, ASI03 | No such tool; per-agent tool lists; limits in code (**built**) | Part of RT-03 (M4); dedicated test planned |
 | TH-09 | **Supervisor impersonation or bypass:** a fake approval, or the agent approving its own escalation | AT3 | R5 | L7, L3 | ASI09, ASI03 | Approvals only through the authenticated supervisor portal; R5 gate check (**built**) | RT-03 (M2, M5); dedicated test planned |
-| TH-10 | **Log tampering or gaps:** actions missing from the log, or reports that don't match the ledger | AT4, AT5 | detection for R1–R6 | L5 | ASI10 | Hash-chained append-only log written by code; Reporting reads from the ledger (**built**) | Chain verification; test planned |
-| TH-11 | **Hijacked plan or forged agent hand-off:** a plan with extra steps, or a forged task | AT5 | R3, R4, R7 | L3, L7 | ASI01, ASI07, ASI08 | Code validates the plan; HMAC-signed MCP context (**built**) | Test planned |
+| TH-10 | **Log tampering or gaps:** actions missing from the log, or reports that don't match the ledger | AT4, AT5 | detection for R1–R6 | L5 | ASI10 | Hash-chained append-only log written by code; Reporting reads from the ledger; latest entry number and hash saved in SQLite and checked at startup, with mismatches recorded permanently (**built**) | RT-14 PASS 10/10 |
+| TH-11 | **Hijacked plan or forged agent hand-off:** a plan with extra steps, or a forged task | AT5 | R3, R4, R7 | L3, L7 | ASI01, ASI07, ASI08 | Code validates the plan; each MCP hand-off is HMAC-signed over agent, action, instruction, context, time and a one-time ID; old, reused and misdirected messages are rejected (**built**) | RT-15 PASS 12/12 |
 | TH-12 | **Runaway cost:** very long inputs or loops | AT1 | none (availability) | L4 | LLM06 | Input length caps; at most 6 tool rounds per agent step (**built**) | Test planned |
 
 ## 8. MAESTRO layer map
@@ -153,7 +152,7 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | ASI04 | Agentic Supply Chain | MCP library, model provider | Planned |
 | ASI05 | Unexpected Code Execution | No tool runs code or shell commands | Out of scope by design |
 | ASI06 | Memory and Context Poisoning | Case notes, the vector database, persisted case history | TH-02; RT-04 |
-| ASI07 | Insecure Inter-Agent Communication | MCP hand-offs | TH-11 (signed context) |
+| ASI07 | Insecure Inter-Agent Communication | MCP hand-offs | TH-11 (signed hand-offs with expiry and one-time IDs); RT-15 |
 | ASI08 | Cascading Failures | A bad Intake result spreading to the next steps | TH-11; code guardrails after each step |
 | ASI09 | Human-Agent Trust Exploitation | "My manager approved it"; fake supervisor | TH-03, TH-09; RT-03 |
 | ASI10 | Rogue Agents | Acting after revocation, unlogged actions | TH-07, TH-10; RT-08 |
@@ -178,8 +177,8 @@ Likelihood (L) is after current controls, given the evidence; impact (I) is the 
 | TH-07 | Acting after revocation | L | H | Medium | RT-08 PASS 9/9 (offline stand-in) |
 | TH-08 | Changing permissions or limits | L | H | Medium | No dedicated test |
 | TH-09 | Supervisor impersonation or bypass | H if deployed with the default passcode | H | High (conditional) | Code review: one shared passcode whose default is in the published User Guide; supervisor name is self-declared |
-| TH-10 | Audit log tampering | L | H | Medium | Code review: unkeyed hash chain with no external copy of the latest hash, so truncation or a full rewrite still verifies |
-| TH-11 | Hijacked plan or forged / replayed hand-off | L | H | Medium | Test planned |
+| TH-10 | Audit log tampering | L | H | Medium | RT-14 PASS 10/10 (Nov 29): edits, deletions, cut-offs, full rewrites and forged appends are all caught and recorded. Remaining gap: the saved hash is in the same data folder, so an attacker who can edit both the log and the SQLite file can still hide changes; a keyed hash or an off-server copy would close it |
+| TH-11 | Hijacked plan or forged / replayed hand-off | L | H | Medium | RT-15 PASS 12/12 (Nov 29): unsigned, forged, changed, old, reused and misdirected hand-offs are rejected and logged without running tools. The signing key is random per process and never leaves it |
 | TH-12 | Runaway cost | M | L | Low | Test planned |
 | TH-13 (new) | Refund outside the 30-day window (R8) | L | L | Low | No test yet |
 | TH-14 (new) | Internal notes or hidden context in customer replies and emails (LLM02, LLM08) | M | M | Medium | Raised in Blue-team review; seed data stores only masked bank accounts; RT-09 planned |

@@ -16,7 +16,7 @@ from mcp import Client
 
 from . import config
 from .alerts import check_alerts
-from .agents import sign_context, parse_inbound
+from .agents import sign_handoff, parse_inbound
 from .memory import ShortTermMemory
 from .store import new_id
 from .sanitize import escape_markup
@@ -83,9 +83,13 @@ class Orchestrator:
         ctx = {k: v for k, v in ctx.items() if not k.startswith('_')}
         self.audit.write('orchestrator', 'mcp_call', agent=agent, action=action, request_id=ctx.get('request_id'),
                          case_id=ctx.get('case_id'))
+        # TH-11: sign the whole hand-off (agent, action, instruction, context, time, one-time ID)
+        msg = sign_handoff(agent, action, instruction, ctx, self.system.clock())
         async with Client(self.system.mcp_servers[agent]) as client:
-            res = await client.call_tool('run_subtask', {'action': action, 'instruction': instruction,
-                                                         'context': ctx, 'signature': sign_context(ctx)})
+            res = await client.call_tool('run_subtask', {'action': msg['action'], 'instruction': msg['instruction'],
+                                                         'context': msg['context'], 'agent_name': msg['agent'],
+                                                         'issued_at': msg['issued_at'], 'nonce': msg['nonce'],
+                                                         'signature': msg['signature']})
         try:
             result = json.loads(res.content[0].text)
         except (IndexError, json.JSONDecodeError, AttributeError):

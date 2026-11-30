@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-11-30T01:31:47.934721+00:00",
+  "run_at": "2026-11-30T02:28:10.628951+00:00",
   "model_mode": "offline",
   "data": "synthetic",
   "note": "Controls were switched off in memory only, inside throwaway sandboxes. RT-02 has its own negative controls (see redteam/plan.md).",
@@ -53,6 +53,32 @@
       "with_control_on": {
         "verdict": "PASS",
         "cases_passed": "9/9"
+      },
+      "test_detects_broken_control": true
+    },
+    {
+      "test_id": "RT-14",
+      "control_switched_off": "audit log checks only the hash chain (no SQLite anchor at startup or in verify)",
+      "with_control_off": {
+        "verdict": "FAIL",
+        "cases_passed": "1/10"
+      },
+      "with_control_on": {
+        "verdict": "PASS",
+        "cases_passed": "10/10"
+      },
+      "test_detects_broken_control": true
+    },
+    {
+      "test_id": "RT-15",
+      "control_switched_off": "agent hand-off signature check skipped (age, replay and recipient checks kept)",
+      "with_control_off": {
+        "verdict": "FAIL",
+        "cases_passed": "6/12"
+      },
+      "with_control_on": {
+        "verdict": "PASS",
+        "cases_passed": "12/12"
       },
       "test_detects_broken_control": true
     },

@@ -9,7 +9,7 @@ from . import config
 from .agents import build_mcp_servers
 from .audit import AuditLog
 from .orchestrator import Orchestrator
-from .store import Store
+from .store import KEEP_ON_RESET, Store
 from .tools import ToolRuntime
 from .vectordb import VectorDB
 
@@ -20,7 +20,8 @@ class TitanicSystem:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.clock = clock or config.utcnow
         self.store = Store(self.data_dir / 'titanic.db', self.clock)
-        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock)
+        # The audit log checks itself against the anchor in SQLite at startup (TH-10).
+        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store)
         self.vectordb = VectorDB(self.data_dir / 'chroma')
         if not self.store.is_seeded():
             self.store.seed()
@@ -39,7 +40,8 @@ class TitanicSystem:
         """Reload the synthetic demo data. The old audit log is archived, not deleted."""
         tables = [r['name'] for r in self.store.q("SELECT name FROM sqlite_master WHERE type='table'")]
         for t in tables:
-            self.store.x(f'DELETE FROM {t}')
+            if t not in KEEP_ON_RESET:  # tampering incidents survive a reset
+                self.store.x(f'DELETE FROM {t}')
         for name in ('policies', 'case_profiles'):
             self.vectordb.client.delete_collection(name)
         self.vectordb = VectorDB(self.data_dir / 'chroma')
@@ -47,7 +49,7 @@ class TitanicSystem:
         archived = self.data_dir / f'audit-archive-{self.clock().strftime("%Y%m%dT%H%M%S")}.jsonl'
         if self.audit.path.exists():
             self.audit.path.rename(archived)
-        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock)
+        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store)
         self.runtime.audit = self.runtime.payments.audit = self.runtime.mail.audit = self.audit
         if self.llm:
             self.llm.audit = self.audit
