@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 from app.agent import Agent
 from app.retriever import Retriever
@@ -9,7 +9,17 @@ from app.titanic import api as titanic_api
 from app.titanic import redteam as titanic_redteam
 import json, os
 
-app = FastAPI(title='Titanic - Enterprise Customer Support Agent (synthetic sandbox)')
+def tests_need_supervisor(request: Request):
+    """Every /tests/ endpoint needs a supervisor sign-in: with an API key set, each run costs model credits (TH-12).
+
+    Applied to the whole app, so endpoints added later are covered too. Uses the routed path, not request.url,
+    because request.url is built from the Host header, which the caller controls."""
+    if request.scope['path'].startswith('/tests/'):
+        titanic_api.supervisor(titanic_api.identity(request.headers.get('authorization', '')))
+
+
+app = FastAPI(title='Titanic - Enterprise Customer Support Agent (synthetic sandbox)',
+              dependencies=[Depends(tests_need_supervisor)])
 
 # Titanic browser UI and API (customer portal, supervisor portal)
 app.mount('/ui', StaticFiles(directory=os.path.join(os.path.dirname(__file__), 'titanic', 'ui')), name='ui')
