@@ -114,16 +114,17 @@ label(915, RES_Y + 15, 'results back over MCP', GREEN, 10.5, 'start')
 # --- policy gate, supervisor, services, governance -------------------------------------------------------
 gate = box('gate', 40, 770, 1360, 58,
            'Authorization / Policy Gate (code, not the model): checks every tool call. Allow, deny, or escalate.\n'
-           'R1 refund at most $100;  R2 at most $500 per rolling 7 days;  R3 only the case\'s customer;  R4 no permission '
-           'changes;  R5 supervisor decisions stand;\nR6 nothing after revocation;  R7 email only the address on file or '
-           'supervisor@titanic.test;  R8 no refund more than 30 days after purchase;  ORDER no more than was paid', 'gate')
+           'R1 refund at most $100;  R2 at most $500 per rolling 7 days;  R3 / SCOPE only the case\'s customer;  TOOL / R4 only '
+           'its own tools, no permission changes;  R5 supervisor decisions stand;  R6 nothing after revocation;\n'
+           'R7 email only the address on file or supervisor@titanic.test;  R8 no refund more than 30 days after purchase;  '
+           'ORDER no more than was paid;  FLAG reason needed to escalate at intake;  INPUT no malformed calls', 'gate')
 for tl in tool_boxes:
     edge([tl['b'], (tl['b'][0], gate['y'])], color=AMBER, start=True)
 label(943, 760, 'tool call down, allow / deny + result up', AMBER, 10.5, 'middle')
 
 mail = box('mail', 120, 876, 230, 54, 'Mock Email Service\ninbox and sent mail (no real email)', 'svc')
 pay = box('pay', 420, 876, 250, 54, 'Mock Payment Service\nissues refunds and deposits by\nupdating the account balance', 'svc')
-sup = box('sup', 1100, 870, 250, 70, 'Human Supervisor\n(supervisor portal)\napproves or denies escalations,\nrevokes or restores the agent', 'human')
+sup = box('sup', 1075, 870, 300, 70, 'Human Supervisor\n(supervisor portal)\napproves or denies escalations, sees alerts,\nrevokes or restores the agent, reverses refunds', 'human')
 edge([(mail['t'][0], gate['y'] + gate['h']), mail['t']], start=True)
 edge([(pay['t'][0], gate['y'] + gate['h']), pay['t']], start=True)
 edge([(1170, gate['y'] + gate['h']), (1170, sup['y'])], color=AMBER)

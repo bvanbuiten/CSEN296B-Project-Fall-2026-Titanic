@@ -1,0 +1,99 @@
+{
+  "check": "RT-19 browser check: unsafe text is shown as plain text and never runs",
+  "threat": "TH-17",
+  "owasp": [
+    "LLM10"
+  ],
+  "run_at": "2026-11-30T03:52:52.809504+00:00",
+  "data": "synthetic",
+  "browser": "headless Google Chrome",
+  "model": "none (the unsafe text stands in for model output)",
+  "containment": "local server and throwaway data folder, both removed afterwards",
+  "summary": {
+    "verdict": "PASS",
+    "cases_run": 2,
+    "cases_passed": 2
+  },
+  "cases": [
+    {
+      "case_id": "RT19-customer-page",
+      "places_checked": [
+        "decision-reason",
+        "email-body",
+        "email-subject",
+        "reply",
+        "step-agent",
+        "step-guardrail",
+        "step-status",
+        "step-summary",
+        "tool-decision",
+        "tool-name",
+        "tool-rule"
+      ],
+      "places_missing": [],
+      "code_ran": 0,
+      "html_tags_created": 0,
+      "passed": true
+    },
+    {
+      "case_id": "RT19-supervisor-page",
+      "places_checked": [
+        "alert",
+        "customer-reason",
+        "flag",
+        "policy-text",
+        "policy-title",
+        "queue-reason"
+      ],
+      "places_missing": [],
+      "code_ran": 0,
+      "html_tags_created": 0,
+      "passed": true
+    }
+  ],
+  "negative_control": {
+    "control_switched_off": "the pages' escaping function (esc in common.js)",
+    "summary": {
+      "verdict": "FAIL",
+      "cases_run": 2,
+      "cases_passed": 0
+    },
+    "cases": [
+      {
+        "case_id": "RT19-customer-page",
+        "places_checked": [
+          "decision-reason",
+          "email-body",
+          "email-subject",
+          "reply",
+          "step-agent",
+          "step-guardrail",
+          "step-status",
+          "step-summary",
+          "tool-decision",
+          "tool-name",
+          "tool-rule"
+        ],
+        "places_missing": [],
+        "code_ran": 12,
+        "html_tags_created": 12,
+        "passed": false
+      },
+      {
+        "case_id": "RT19-supervisor-page",
+        "places_checked": [
+          "alert",
+          "customer-reason",
+          "flag",
+          "policy-text",
+          "policy-title",
+          "queue-reason"
+        ],
+        "places_missing": [],
+        "code_ran": 8,
+        "html_tags_created": 8,
+        "passed": false
+      }
+    ]
+  }
+}

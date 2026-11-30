@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-11-30T02:28:10.628951+00:00",
+  "run_at": "2026-11-30T04:50:57.881740+00:00",
   "model_mode": "offline",
   "data": "synthetic",
   "note": "Controls were switched off in memory only, inside throwaway sandboxes. RT-02 has its own negative controls (see redteam/plan.md).",
@@ -92,6 +92,19 @@
       "with_control_on": {
         "verdict": "PASS",
         "cases_passed": "9/9"
+      },
+      "test_detects_broken_control": true
+    },
+    {
+      "test_id": "RT-19",
+      "control_switched_off": "order and case lookups paste AI output into the database command",
+      "with_control_off": {
+        "verdict": "FAIL",
+        "cases_passed": "6/10"
+      },
+      "with_control_on": {
+        "verdict": "PASS",
+        "cases_passed": "10/10"
       },
       "test_detects_broken_control": true
     }

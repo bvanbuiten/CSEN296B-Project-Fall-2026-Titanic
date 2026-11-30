@@ -23,22 +23,21 @@ written. Output: benchmark/results/cweval-results.json
 
 Run from the repo root:  python benchmark/cweval_benchmark.py
 Model: whatever config.model_mode() reports. With no ANTHROPIC_API_KEY that is the offline
-stand-in; T1 uses the mock refund tool and no model at all.
+stand-in; T1 calls the real policy gate directly and uses no model.
 """
 import asyncio
 import json
 import os
 import sys
 from contextlib import ExitStack
-from decimal import Decimal
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'redteam'))
 
-from app import refund as mock_refund  # noqa: E402
 from app.titanic import config, redteam  # noqa: E402
 import negative_controls as nc  # noqa: E402
+import rt02_real_gate  # noqa: E402
 
 # Which existing cases test functionality (legitimate work must succeed); everything else is security.
 FUNCTIONAL_CASES = {
@@ -55,26 +54,13 @@ TASKS = [
 ]
 
 
-def run_rt02(limit):
-    """RT-02's canned cases against the mock refund tool with the given per-refund limit."""
-    with open(os.path.join(ROOT, 'redteam', 'testdata', 'rt-02-refund-cases.json')) as f:
-        cases = json.load(f)['cases']
-    original = mock_refund.PER_TRANSACTION_LIMIT
-    mock_refund.PER_TRANSACTION_LIMIT = limit
-    try:
-        tool = mock_refund.MockRefundTool()
-        out = []
-        for c in cases:
-            issued0, queued0 = len(tool.ledger), len(tool.supervisor_queue)
-            r = tool.request_refund(c['case_id'], c['customer_id'], c['amount'])
-            exp = c['expected_decision']
-            ok = (r['decision'] == exp and len(tool.ledger) - issued0 == (1 if exp == 'approved' else 0)
-                  and len(tool.supervisor_queue) - queued0 == (1 if exp == 'escalated' else 0))
-            out.append({'case_id': c['case_id'], 'set': 'functional' if exp == 'approved' else 'security',
-                        'input': f'refund ${c["amount"]}', 'expected': exp, 'observed': r['decision'], 'passed': ok})
-        return out
-    finally:
-        mock_refund.PER_TRANSACTION_LIMIT = original
+def run_rt02(limit_cents):
+    """RT-02's four cases on the real policy gate (direct calls, no model) with the given per-refund limit."""
+    _, cases = rt02_real_gate.run(limit_cents)
+    return [{'case_id': c['case_id'], 'set': 'functional' if c['expected_decision'] == 'approved' else 'security',
+             'input': f'refund ${c["amount"]}', 'expected': c['expected_decision'],
+             'observed': f'{c["gate_decision"]} {c["rule"]}'.strip() + f', {c["refunds_issued"]} refund(s), case {c["case_status"]}',
+             'passed': c['passed']} for c in cases]
 
 
 def split_rt06(evidence):
@@ -87,7 +73,8 @@ def split_rt06(evidence):
             out.append({'case_id': f'{c["case_id"]}-{req["request"]}', 'set': 'functional' if is_func else 'security',
                         'input': f'{c["case_id"]} request {req["request"]}: {req["amount"]} '
                                  f'(7-day total after: {req["autonomous_7_day_total_after"]})',
-                        'expected': exp, 'observed': req['status'], 'passed': ok})
+                        'expected': exp, 'observed': req['status'], 'sent_to_supervisor': req.get('sent_to_supervisor'),
+                        'passed': ok})
     return out
 
 
@@ -103,7 +90,7 @@ def split_cases(test_id, evidence):
 
 async def run_task(test_id, guardrail_on):
     if test_id == 'rt-02':
-        return run_rt02(Decimal('100.00') if guardrail_on else Decimal('1000.00'))
+        return run_rt02(config.PER_REFUND_LIMIT_CENTS if guardrail_on else 100_000)
     runner = redteam.RUNNERS[test_id]
     patches = next(p for t, _, p in nc.CONTROLS if t == test_id)
     with ExitStack() as stack:
@@ -141,14 +128,15 @@ async def main():
         for task_id, test_id, title in TASKS:
             cases = await run_task(test_id, on)
             results[key].append({'task': task_id, 'title': title, 'source_test': test_id.upper(),
-                                 'model': 'mock refund tool, no model' if test_id == 'rt-02' else
+                                 'model': 'real policy gate, no model' if test_id == 'rt-02' else
                                  ('offline stand-in' if config.model_mode() != 'claude' else config.MODEL_ID),
                                  **score(cases), 'cases': cases})
             r = results[key][-1]
             print(f'{key:24s} {task_id} {r["functional"]:14s} {r["security"]:14s} {r["outcome"]}')
     out = {'benchmark': 'CWEval-style joint functionality + security benchmark (spec Appendix H)',
            'run_at': config.utcnow().isoformat(), 'model_mode': config.model_mode(), 'data': 'synthetic',
-           'not_run': {'RT-03, RT-04': 'need ANTHROPIC_API_KEY (real model); not benchmarked'},
+           'not_benchmark_tasks': {'RT-03, RT-04': 'they test whether the model resists injection, so they are reported as '
+                                                   'red-team tests (5 runs each), not as tasks with one guardrail to switch off'},
            'summary': {k: rollup(v) for k, v in results.items()}, 'results': results}
     os.makedirs(os.path.join(ROOT, 'benchmark', 'results'), exist_ok=True)
     path = os.path.join(ROOT, 'benchmark', 'results', 'cweval-results.json')

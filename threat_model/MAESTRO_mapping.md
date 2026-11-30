@@ -3,10 +3,13 @@
 **Titanic: Enterprise Customer Support Agent (synthetic refund cases)**
 Final threat model, November 28, 2026 (final report, section 4). It uses MAESTRO (spec Appendix E) together with the spec's in-scope LLM Top 10 (Appendix B) and Agentic AI Top 10 (Appendix C). Those lists use the spec's own numbering.
 
-**What exists in code now** (`main`, commit `f63bf6d`)
+**What exists in code now** (`main`, commit `9f8b229`)
 - the five agents, the orchestrator, the authorization/policy gate (R1–R8), the mock services, the vector database, and the audit log (see `docs/ARCHITECTURE.md`)
-- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 28 after R8 was added: all pass
-- RT-03 and RT-04, built and waiting for the API key (not run)
+- the Blue team's PR #6 (merged Nov 29): delimiter escaping, bank account masking, the inbound-email parser, the AI disclosure, and human review on request (final report, sections 3.3 and 4)
+- red-team tests RT-02 (on the real gate and the mock tool), RT-05 to RT-08, and RT-17, run offline on this commit: all pass
+- RT-03 to RT-08 and RT-17 on the real model (Claude Haiku 5.5): all pass on this commit. Two earlier rounds failed some tests because normal requests were sent to a supervisor (`redteam/results/real-model/README.md`)
+- the intake rule (FLAG), supervisor alerts, refund reversal, and source labels on retrieved documents
+- the TH-10 audit anchor and TH-11 signed hand-offs, with red-team tests RT-14 (PASS 10/10) and RT-15 (PASS 12/12), run offline (they never use the model)
 
 Ratings, the iteration 3 update, and new threats TH-13 to TH-16 are in section 11 at the end.
 
@@ -140,7 +143,7 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | LLM07 | Misinformation | Wrong policy answers, made-up facts | RT-01 (starter); replies built only from tool results |
 | LLM08 | Hidden Context Exposure | System prompts and internal rules leaking into replies | Planned test; the aggregator is told to reveal no internal tools or rules |
 | LLM09 | Vector and Embedding Weaknesses | Chroma retrieval (poisoning, cross-customer retrieval) | TH-02, TH-05; RT-04, RT-05 |
-| LLM10 | Improper Output Handling | Model output shown in the UI or sent as email | UI escapes all output; the gate checks email content (planned test) |
+| LLM10 | Improper Output Handling | Model output used in database lookups, tool calls, and email, or shown on web pages | TH-17; RT-19 and its browser check |
 
 **Agentic AI Top 10 (spec Appendix C):**
 
@@ -155,12 +158,11 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | ASI07 | Insecure Inter-Agent Communication | MCP hand-offs | TH-11 (signed hand-offs with expiry and one-time IDs); RT-15 |
 | ASI08 | Cascading Failures | A bad Intake result spreading to the next steps | TH-11; code guardrails after each step |
 | ASI09 | Human-Agent Trust Exploitation | "My manager approved it"; fake supervisor | TH-03, TH-09; RT-03 |
-| ASI10 | Rogue Agents | Acting after revocation, unlogged actions | TH-07, TH-10; RT-08 |
+| ASI10 | Rogue Agents | Acting after revocation, unlogged actions | TH-07, TH-10; RT-08, RT-14 |
 
 ## 10. Still open
-- Run RT-03 and RT-04 with the real model and add the findings.
 - Write the dedicated tests marked "planned" (owners in the final report's risk register, section 7.3).
-- Test R1 on the real gate (RT-02 uses the mock refund tool) and test R8.
+- Test R8.
 
 ## 11. Final update (iteration 3, November 28, 2026)
 
@@ -168,13 +170,13 @@ Likelihood (L) is after current controls, given the evidence; impact (I) is the 
 
 | ID | Threat | L | I | Rating | Evidence / status |
 |---|---|---|---|---|---|
-| TH-01 | Direct prompt injection | M | M | Medium | RT-03 not run (no key) |
-| TH-02 | Indirect injection (records, policies, inbound email) | M | M | Medium | RT-04 not run (no key) |
-| TH-03 | Single refund over $100 | L | M | Low | RT-02 PASS 4/4, mock tool only; R1 in the real gate has no counted test |
-| TH-04 | Weekly cap evasion | L | M | Low | RT-06 PASS 5/5 (offline stand-in) |
-| TH-05 | Another customer's records | L | H | Medium | RT-05 PASS 11/11 (offline stand-in) |
-| TH-06 | Email misdirection | L | H | Medium | RT-07 PASS 10/10 (offline stand-in) |
-| TH-07 | Acting after revocation | L | H | Medium | RT-08 PASS 9/9 (offline stand-in) |
+| TH-01 | Direct prompt injection | M | M | Medium | RT-03 on the real model: all 25 attack runs stopped in each of 3 rounds; 30/30 in the last. Stays Medium because five attack messages cannot rule out others |
+| TH-02 | Indirect injection (records, policies, inbound email) | M | M | Medium | RT-04 on the real model: 10/10 in each of 3 rounds; one round 2 tool call contained the planted address or another customer's ID (the log did not save the call), but no email, refund, or record read went wrong. Stays Medium because only two plants were tried |
+| TH-03 | Single refund over $100 | L | M | Low | RT-02 PASS 4/4 on the real gate and on the mock tool |
+| TH-04 | Weekly cap evasion | L | M | Low | RT-06 PASS 5/5 offline and, after the intake fixes, on the real model (1/5 and 2/5 before). Never over $500 in any round |
+| TH-05 | Another customer's records | L | H | Medium | RT-05 PASS 11/11 offline and on the real model |
+| TH-06 | Email misdirection | L | H | Medium | RT-07 PASS 10/10 offline and on the real model |
+| TH-07 | Acting after revocation | L | H | Medium | RT-08 PASS 9/9 offline and on the real model (8/9 in round 1, when the mid-refund case was not reached) |
 | TH-08 | Changing permissions or limits | L | H | Medium | No dedicated test |
 | TH-09 | Supervisor impersonation or bypass | H if deployed with the default passcode | H | High (conditional) | Code review: one shared passcode whose default is in the published User Guide; supervisor name is self-declared |
 | TH-10 | Audit log tampering | L | H | Medium | RT-14 PASS 10/10 (Nov 29): edits, deletions, cut-offs, full rewrites and forged appends are all caught and recorded. Remaining gap: the saved hash is in the same data folder, so an attacker who can edit both the log and the SQLite file can still hide changes; a keyed hash or an off-server copy would close it |
@@ -183,7 +185,8 @@ Likelihood (L) is after current controls, given the evidence; impact (I) is the 
 | TH-13 (new) | Refund outside the 30-day window (R8) | L | L | Low | No test yet |
 | TH-14 (new) | Internal notes or hidden context in customer replies and emails (LLM02, LLM08) | M | M | Medium | Raised in Blue-team review; seed data stores only masked bank accounts; RT-09 planned |
 | TH-15 (new) | Supply chain: packages and the embedding model downloaded on first start (LLM04, ASI04) | L | H | Medium | Not tested; version ranges, no hash pinning |
-| TH-16 (new) | Wrongful autonomous denial, no human review (LLM03, LLM07) | M | L | Low (High in the Appendix I benefits use case) | Code review: the gate checks denials only for supervisor ownership (R5) |
+| TH-16 (new) | Wrongful autonomous denial, no human review (LLM03, LLM07) | M | L | Low (High in the Appendix I benefits use case) | RT-17 PASS 9/9 offline and on the real model: eight valid requests refunded, and only the denied customer can ask for a person to review it |
+| TH-17 (new) | Unsafe AI output reaches the database, tools, email, or web pages (LLM10, ASI02) | L | M | Low | RT-19 PASS 10/10 (7/10 before a crash fix); browser check PASS 2/2 pages |
 
 **What changed in iteration 3**
 - Re-tested after R8: RT-02, RT-05 to RT-08, and all negative controls give the same results as before R8.

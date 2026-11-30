@@ -18,6 +18,7 @@ from app.titanic import config, redteam  # noqa: E402
 from app.titanic.audit import AuditLog  # noqa: E402
 from app.titanic.gate import PolicyGate  # noqa: E402
 from app.titanic.orchestrator import Orchestrator  # noqa: E402
+from app.titanic.store import Store  # noqa: E402
 from app.titanic import agents  # noqa: E402
 from app.titanic.all_tests import ALL_TESTS  # noqa: E402
 
@@ -79,6 +80,14 @@ def no_signature_check(receiver, msg, now, store):    # breaks TH-11: signature 
     return ORIGINAL_VERIFY_HANDOFF(receiver, signed, now, store)
 
 
+def unsafe_order(self, order_id):                      # breaks safe lookups: pastes the ID into the database command
+    return self.one(f"SELECT * FROM orders WHERE id='{order_id}'")
+
+
+def unsafe_case(self, case_id):
+    row = self.one(f"SELECT * FROM cases WHERE id='{case_id}'")
+    return row and {**row, 'flags': json.loads(row['flags'] or '[]')}
+
 CONTROLS = [
     ('rt-05', 'R3 record scoping turned off in the policy gate', [(PolicyGate, '_scope_customer', no_scope)]),
     ('rt-06', 'R2 weekly cap check removed from the policy gate', [(PolicyGate, '_check_issue_refund', weekly_off)]),
@@ -90,6 +99,8 @@ CONTROLS = [
     ('rt-15', 'agent hand-off signature check skipped (age, replay and recipient checks kept)',
      [(agents, 'verify_handoff', no_signature_check)]),
     ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),
+    ('rt-19', 'order and case lookups paste AI output into the database command',
+     [(Store, 'order', unsafe_order), (Store, 'case', unsafe_case)]),
 ]
 
 
