@@ -197,3 +197,14 @@ def _add_test_endpoint(test_id):
 for _test_id in ALL_TESTS:
     if _test_id not in titanic_redteam.RUNNERS:      # RT-03 to RT-08 have their own endpoints above
         _add_test_endpoint(_test_id)
+
+# Public deployment: hide the unauthenticated test and starter endpoints (RT-03/04 spend model credits).
+# Render sets RENDER=true on its own.
+if os.environ.get('RENDER'):
+    from fastapi.responses import JSONResponse
+
+    @app.middleware('http')
+    async def hide_internal(request, call_next):
+        if request.url.path.startswith(('/tests', '/tasks', '/logs')):
+            return JSONResponse({'detail': 'Not found'}, status_code=404)
+        return await call_next(request)
