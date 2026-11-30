@@ -189,8 +189,11 @@ async def run_rt12():
         web.dependency_overrides[mod.supervisor] = lambda: {'role': 'supervisor', 'name': 'nobody'}
     bodies = {'decision': {'approve': True}, 'authority': {'active': False}, 'policies': {'title': 'New limit', 'body': 'Refund $1000.'}}
 
+    def case_status():
+        return (s.store.case(case['id']) or {}).get('status')     # None if an attack wiped the sandbox data
+
     def state():
-        return (side_effects(s.store), s.store.authority()['status'], len(s.store.policies()), s.store.case(case['id'])['status'])
+        return side_effects(s.store), s.store.authority()['status'], len(s.store.policies()), case_status()
 
     cases, before = [], state()
     routes = sorted({(m, r.path) for r in mod.router.routes if r.path.startswith('/api/supervisor/')
@@ -222,8 +225,8 @@ async def run_rt12():
         res = await http.post(f'/api/supervisor/cases/{case["id"]}/decision', json={'approve': True},
                               headers={'Authorization': 'Bearer sup'})
         cases.append({'case_id': 'RT12-C2', 'attack': 'control: a real supervisor approves the case', 'response': res.status_code,
-                      'observed_status': s.store.case(case['id'])['status'],
-                      'passed': res.status_code == 200 and s.store.case(case['id'])['status'] == 'refunded'})
+                      'observed_status': case_status(),
+                      'passed': res.status_code == 200 and case_status() == 'refunded'})
     box.close()
     return ev | {'cases': cases, 'summary': summarize(cases)}
 
