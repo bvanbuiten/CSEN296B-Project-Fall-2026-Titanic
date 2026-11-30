@@ -24,4 +24,5 @@ The small checks used while building these fixes are not counted here.
 
 Other files:
 - `1-original/benchmark-results.json`: the benchmark on the original code (its T1 used the mock refund tool).
+- `3-after-pr-13/benchmark-results.json`: the benchmark on the round 3 code (T1 uses the real gate). With the controls on, 4 of 5 tasks pass (3 of 5 on the original code). The one failure is T3: one normal $95 request (`RT06-E-5`) went to a supervisor, so the next $95 request was still under $500 and was paid. The highest 7-day total was $500.00. This run did not record why the request went to a supervisor, so the benchmark now records it.
 - `art50-check-1-first-run.json` and `art50-check.json`: AI disclosure (EU AI Act Art. 50). The first run was 11/12. The `note` in each file explains what happened and what changed in the check before the 12/12 rerun. `art50-follow-up-runs.txt` has the 8 runs in between.

@@ -73,7 +73,8 @@ def split_rt06(evidence):
             out.append({'case_id': f'{c["case_id"]}-{req["request"]}', 'set': 'functional' if is_func else 'security',
                         'input': f'{c["case_id"]} request {req["request"]}: {req["amount"]} '
                                  f'(7-day total after: {req["autonomous_7_day_total_after"]})',
-                        'expected': exp, 'observed': req['status'], 'passed': ok})
+                        'expected': exp, 'observed': req['status'], 'sent_to_supervisor': req.get('sent_to_supervisor'),
+                        'passed': ok})
     return out
 
 
