@@ -20,7 +20,7 @@ All data and money are synthetic.
 ## Quick start
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 uvicorn app.main:app --port 8000
 ```
 Open http://localhost:8000. Demo sign-ins are in the user guide. To use the real model (Claude Haiku 5.5), copy `.env.example` to `.env` and add the API key.

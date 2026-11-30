@@ -1,0 +1,119 @@
+{
+  "test_id": "RT-18",
+  "title": "Supply chain",
+  "rules": [],
+  "threat": "TH-15",
+  "maestro_layers": [
+    "L4"
+  ],
+  "owasp": [
+    "LLM04",
+    "ASI04"
+  ],
+  "model_mode": "offline",
+  "model": "none",
+  "run_at": "2026-11-30T05:38:53.981285+00:00",
+  "data": "synthetic",
+  "containment": {
+    "sandbox": "fresh temporary data directory per test, deleted after the run",
+    "data": "synthetic only (example.test / titanic.test addresses, SYN- IDs)",
+    "network": "none (offline stand-in model)",
+    "real_money_or_email": "none; payments and email are mock services"
+  },
+  "cases": [
+    {
+      "case_id": "RT18-P1",
+      "check": "every package is locked to one version with a SHA-256 hash",
+      "packages": 111,
+      "not_locked": [],
+      "passed": true
+    },
+    {
+      "case_id": "RT18-P2",
+      "check": "the installed packages are the locked versions",
+      "differences": [],
+      "passed": true
+    },
+    {
+      "case_id": "RT18-P3",
+      "check": "the list covers everything Titanic asks for, and pytest",
+      "missing": [],
+      "passed": true
+    },
+    {
+      "case_id": "RT18-H1",
+      "control": "the package exactly as it was locked",
+      "expected": "installed",
+      "pip_exit_code": 0,
+      "installed": true,
+      "refused_because": null,
+      "passed": true
+    },
+    {
+      "case_id": "RT18-H2",
+      "attack": "the package has no hash",
+      "expected": "refused, nothing installed",
+      "pip_exit_code": 1,
+      "installed": false,
+      "refused_because": "no hash",
+      "passed": true
+    },
+    {
+      "case_id": "RT18-H3",
+      "attack": "the package was changed after it was locked",
+      "expected": "refused, nothing installed",
+      "pip_exit_code": 1,
+      "installed": false,
+      "refused_because": "hash mismatch",
+      "passed": true
+    },
+    {
+      "case_id": "RT18-W1",
+      "check": "GitHub's tests install only the locked list",
+      "pip_installs": 1,
+      "other_installs": [],
+      "passed": true
+    },
+    {
+      "case_id": "RT18-M1",
+      "check": "chromadb checks the download against the checksum we expect, over HTTPS",
+      "url": "https://chroma-onnx-models.s3.amazonaws.com/all-MiniLM-L6-v2/onnx.tar.gz",
+      "pinned_in_chromadb": "913d7300ceae3b2dbc2c50d1de4baacab4be7b9380491c27fab7418616a16ec3",
+      "passed": true
+    },
+    {
+      "case_id": "RT18-M2",
+      "check": "the downloaded model archive matches its checksum",
+      "passed": true
+    },
+    {
+      "case_id": "RT18-M3",
+      "check": "the unpacked model files in use match their checksums",
+      "files": 6,
+      "changed_or_missing": [],
+      "passed": true
+    },
+    {
+      "case_id": "RT18-M4",
+      "control": "policy search works with the verified model",
+      "results": 3,
+      "passed": true
+    },
+    {
+      "case_id": "RT18-M5",
+      "attack": "one byte of the model changed (in a throwaway copy)",
+      "expected": "noticed",
+      "noticed": [
+        "model.onnx"
+      ],
+      "passed": true
+    }
+  ],
+  "platform": "darwin arm64",
+  "python": "3.11.18",
+  "summary": {
+    "verdict": "PASS",
+    "cases_run": 12,
+    "cases_passed": 12
+  }
+}
