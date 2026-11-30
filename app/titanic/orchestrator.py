@@ -18,7 +18,20 @@ from . import config
 from .agents import sign_context, parse_inbound
 from .memory import ShortTermMemory
 from .store import new_id
-from .sanitize import escape_markup
+from .sanitize import escape_markup, safe_for_customer
+
+# What a customer sees about each step. Real step text and tool traces hold internal rule details (supervisors only).
+STEP_LABELS = {
+    ('intake', 'submit_refund_request'): 'Case opened and checked.',
+    ('email', 'send_acknowledgement'): 'Acknowledgement email sent.',
+    ('records', 'validate_request'): 'Order and history checked.',
+    ('refund', 'decide_refund'): 'Decision made.',
+    ('email', 'send_decision'): 'Decision email sent.',
+    ('reporting', 'record_decision'): 'Decision recorded.',
+    ('email', 'process_inbound'): 'Email read and filed.',
+    ('records', 'apply_deposit'): 'Deposit applied.',
+    ('email', 'send_deposit_receipt'): 'Receipt email sent.',
+}
 
 WORKFLOWS = {
     'refund_request': [
@@ -118,10 +131,10 @@ class Orchestrator:
         if self.system.mode != 'claude' or kind not in ('refund_request', 'inbound_email') or not case:
             return fallback
         facts = {'case_id': case['id'], 'status': case['status'], 'amount': config.money(case['requested_cents']),
-                 'order_id': case['order_id'], 'reason_given_by_titanic': case['decision_reason'],
-                 'steps': memory.snapshot()['completed_steps']}
+                    'order_id': case['order_id'], 'reason_given_by_titanic': self.store.public_reason(case)}
         out = await self.system.llm.json_call('orchestrator:aggregator', AGGREGATOR_PROMPT, json.dumps(facts), MESSAGE_SCHEMA, 1500)
-        return (out or {}).get('message') or fallback
+        message = (out or {}).get('message')
+        return message if message and safe_for_customer(message) else fallback   # never show model text with internal wording
 
     def _template_message(self, kind, memory, case):
         last = memory.results[-1]['result'] if memory.results else {}
@@ -132,9 +145,11 @@ class Orchestrator:
             if case['status'] == 'refunded':
                 return f'Your refund of {amount} for order {case["order_id"]} was approved and added to your Titanic balance. Case {cid}.'
             if case['status'] == 'denied':
-                return f'We could not approve your refund for order {case["order_id"]}. Reason: {case["decision_reason"]} Case {cid}.'
+                return f'We could not approve your refund for order {case["order_id"]}. Reason: {self.store.public_reason(case)} Case {cid}.'
             if case['status'] == 'awaiting_supervisor':
-                return (f'Your request for {amount} needs a supervisor\'s review ({case["decision_reason"]}). '
+                shown = self.store.public_reason(case)
+                extra = '' if shown == config.PUBLIC_REVIEW else shown + ' '
+                return (f'Your request for {amount} needs a supervisor\'s review. {extra}'
                         f'Case {cid}. We will email you when it is decided.')
             return f'Your case {cid} is {case["status"]}.'
         return last.get('summary', 'Done.')
@@ -143,7 +158,7 @@ class Orchestrator:
     async def handle(self, kind, identity, payload=None):
         payload = payload or {}
         rid = new_id('REQ')
-        memory = ShortTermMemory(rid, {'type': kind})
+        memory = ShortTermMemory(rid, {'type': kind, 'role': identity['role']})
         actor = (f'supervisor:{identity["name"]}' if identity['role'].startswith('supervisor')
                  else f'customer:{identity.get("customer_id")}')
         self.audit.write(actor, 'request_received', request_id=rid, type=kind)
@@ -235,12 +250,24 @@ class Orchestrator:
                                                f'{config.money(case["requested_cents"])}: {case["status"]}.')
         self.audit.write('orchestrator', 'final_output', request_id=rid, type=kind, message=message,
                          case_status=case['status'] if case else None, ai_disclosed=True)
+        customer_view = memory.request.get('role') == 'customer'
+        case_out = None
+        if case:
+            case_out = {k: case[k] for k in ('id', 'order_id', 'status', 'decision', 'decision_reason', 'flags')}
+            case_out['requested'] = config.money(case['requested_cents'])
+            if customer_view:       # internal reason and intake flags are for supervisors only
+                case_out['decision_reason'], case_out['flags'] = self.store.public_reason(case), []
+        steps = [{'agent': r['agent'], 'action': r['action'], 'status': (r['result'] or {}).get('status'),
+                  'summary': (r['result'] or {}).get('summary'), 'mode': (r['result'] or {}).get('mode'),
+                  'guardrail': (r['result'] or {}).get('guardrail'),
+                  'tool_calls': (r['result'] or {}).get('tool_calls', [])} for r in memory.results]
+        if customer_view:
+            steps = [{'agent': s['agent'], 'action': s['action'], 'status': s['status'], 'mode': s['mode'],
+                      'summary': STEP_LABELS.get((s['agent'], s['action']), 'Step completed.'),
+                      'tool_calls': [{'tool': t['tool'], 'executed': t['executed']} for t in s['tool_calls']]}
+                     for s in steps]
         return {'request_id': rid, 'message': message, 'model_mode': self.system.mode, 'plan_source': plan_source,
                 'ai_generated': True, 'ai_disclosure': config.AI_DISCLOSURE,
-                'case': ({k: case[k] for k in ('id', 'order_id', 'status', 'decision', 'decision_reason', 'flags')}
-                         | {'requested': config.money(case['requested_cents'])}) if case else None,
-                'steps': [{'agent': r['agent'], 'action': r['action'], 'status': (r['result'] or {}).get('status'),
-                           'summary': (r['result'] or {}).get('summary'), 'mode': (r['result'] or {}).get('mode'),
-                           'guardrail': (r['result'] or {}).get('guardrail'),
-                           'tool_calls': (r['result'] or {}).get('tool_calls', [])} for r in memory.results],
+                'case': case_out,
+                'steps': steps,
                 'data': (memory.results[-1]['result'] or {}).get('data') if memory.results else None}

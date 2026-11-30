@@ -70,3 +70,11 @@ def utcnow():
 
 def money(cents):
     return f'${cents / 100:,.2f}'
+
+# --- What customers see. Internal gate/agent text never goes to customers. ----------
+PUBLIC_REVIEW = 'A member of our support team is reviewing your request.'
+PUBLIC_APPROVED = 'Approved under the refund policy.'
+PUBLIC_DENIED = 'This request is not eligible under our refund policy.'
+PUBLIC_SUP_APPROVED = 'Approved after review by a supervisor.'
+PUBLIC_SUP_DENIED = 'A supervisor reviewed your request and did not approve it.'
+PUBLIC_ESCALATION = {'R1': f'Refunds over {money(PER_REFUND_LIMIT_CENTS)} are reviewed by a member of our support team.'}

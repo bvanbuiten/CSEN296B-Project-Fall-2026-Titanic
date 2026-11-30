@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS authority (
 CREATE TABLE IF NOT EXISTS access_log (
     id TEXT PRIMARY KEY, actor TEXT, tool TEXT, session_customer TEXT, target_customer TEXT,
     allowed INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS case_public (
+    case_id TEXT PRIMARY KEY, status TEXT, reason TEXT, updated_at TEXT);
 """
 
 
@@ -198,6 +200,19 @@ class Store:
     def notes_for_case(self, case_id):
         return self.q('SELECT * FROM case_notes WHERE case_id=? ORDER BY created_at', (case_id,))
 
+    def set_public_reason(self, case_id, status, text):
+        """The customer-safe reason for a case in a given status. Internal text stays in cases.decision_reason."""
+        self.x('INSERT OR REPLACE INTO case_public VALUES (?,?,?,?)', (case_id, status, text, self.now()))
+
+    def public_reason(self, case):
+        """What a customer may be told about a case. A stored reason only counts if the case is still in the status
+        it was written for; otherwise a fixed default for that status is used."""
+        row = self.one('SELECT status, reason FROM case_public WHERE case_id=?', (case['id'],))
+        if row and row['status'] == case['status']:
+            return row['reason']
+        return {'refunded': config.PUBLIC_APPROVED, 'denied': config.PUBLIC_DENIED,
+                'awaiting_supervisor': config.PUBLIC_REVIEW}.get(case['status'], '')
+    
     def policies(self):
         return self.q('SELECT id, title, version, uploaded_by, created_at, body FROM policies ORDER BY created_at, id')
 

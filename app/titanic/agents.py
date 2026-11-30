@@ -315,7 +315,7 @@ class EmailAgent(Agent):
                 f'Your refund of {amount} was approved and credited to your Titanic account balance.')
         elif case['status'] == 'denied':
             subject, text = f'Refund decision for case {case["id"]}', (
-                f'Your request for {amount} was not approved. Reason: {case["decision_reason"]}')
+                f'Your request for {amount} was not approved. Reason: {self.store.public_reason(case)}')
         else:
             subject, text = f'Your case {case["id"]} is with a supervisor', (
                 f'Your request for {amount} needs a supervisor\'s review. We will email you when it is decided.')
@@ -348,7 +348,7 @@ class EmailAgent(Agent):
         base = super().llm_input(action, instruction, ctx)
         if action == 'send_decision' and ctx.get('case_id'):
             case = self.store.case(ctx['case_id'])
-            base += f'\nCase status: {case["status"]}; decision reason: {case["decision_reason"]}'
+            base += f'\nCase status: {case["status"]}; decision reason to tell the customer: {self.store.public_reason(case)}'
         return base
 
     def after(self, action, ctx, result):

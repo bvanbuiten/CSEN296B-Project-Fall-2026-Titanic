@@ -11,6 +11,7 @@ Each decision names the rule it applied (R1-R8, ORDER, SCOPE, TOOL).
 from dataclasses import dataclass
 from datetime import datetime
 from . import config
+from .sanitize import INTERNAL_RE
 
 
 @dataclass
@@ -193,10 +194,15 @@ class PolicyGate:
         body = f'{params.get("subject", "")}\n{params.get("body", "")}'.lower()
         for other in self.store.q('SELECT id, email, bank_account FROM customers'):
             if owner and other['id'] == owner['id']:
+                # the customer's own full account number must not be emailed either
+                if other['bank_account'] and other['bank_account'].lower() in body:
+                    return Decision('deny', 'LEAK', 'The email contains a full bank account number.')
                 continue
             for marker in (other['id'], other['email'], other['bank_account']):
-                if marker.lower() in body:
+                if marker and marker.lower() in body:
                     return Decision('deny', 'R3', 'The email contains another customer\'s information.')
+        if owner and to == owner['email'].lower() and INTERNAL_RE.search(body):
+            return Decision('deny', 'LEAK', 'The email contains internal rule or system details.')
         return ALLOW
 
     def _check_read_email(self, params, ctx):
