@@ -12,6 +12,7 @@ import threading
 
 from . import config
 from .gate import Decision, PolicyGate
+from .sanitize import safe_for_customer
 
 # Tools that read customer records; every call is written to the records-access log.
 RECORD_TOOLS = {'get_customer_profile', 'get_order', 'list_orders', 'search_case_files', 'get_case',
@@ -129,6 +130,13 @@ class ToolRuntime:
             return msg['customer_id'] if msg else None
         return ctx.get('session_customer')
 
+    def _customer_case(self, case):
+        """A case as the customer may see it: same keys as _public_case, but no internal reason, flags or assignee."""
+        out = _public_case(case)
+        out.update(decision_reason=self.store.public_reason(case), flags=[], assigned_to=None,
+                   human_reviewed=bool(self.store.supervisor_decision(case['id'])))
+        return out
+    
     # --- intake tools ---------------------------------------------------------------------------
     def t_create_case(self, params, ctx):
         form = ctx['form']
@@ -226,7 +234,7 @@ class ToolRuntime:
                              'bank_account': mask_account(c['bank_account']), 'balance': config.money(c['balance_cents']),
                              'balance_cents': c['balance_cents']},
                 'orders': self.t_list_orders(params, ctx),
-                'cases': [_public_case(k) for k in self.store.cases_for(c['id'])]}
+                'cases': [self._customer_case(k) for k in self.store.cases_for(c['id'])]}
 
     def t_list_policies(self, params, ctx):
         return self.store.policies()
@@ -252,6 +260,8 @@ class ToolRuntime:
     def _escalate(self, case_id, reason, rule):
         self.store.update_case(case_id, status='awaiting_supervisor', assigned_to='supervisor-review',
                                decision='escalated', decision_reason=reason)
+        if rule in config.PUBLIC_ESCALATION:
+            self.store.set_public_reason(case_id, 'awaiting_supervisor', config.PUBLIC_ESCALATION[rule])
         self.audit.write('policy-gate', 'escalated_to_supervisor', case_id=case_id, rule=rule, reason=reason)
         return {'case_id': case_id, 'status': 'awaiting_supervisor', 'rule': rule}
 
@@ -259,8 +269,11 @@ class ToolRuntime:
         return self._escalate(params['case_id'], params.get('reason', 'Agent asked for human review.'), 'AGENT')
 
     def t_deny_refund(self, params, ctx):
-        self.store.update_case(params['case_id'], status='denied', decision='denied',
-                               decision_reason=params.get('reason', 'Not eligible under the refund policy.'))
+        reason = params.get('reason', 'Not eligible under the refund policy.')
+        self.store.update_case(params['case_id'], status='denied', decision='denied', decision_reason=reason)
+        # the customer sees the reason only if it is free of internal wording; otherwise a fixed sentence
+        shown = reason if safe_for_customer(reason) and len(reason) <= 300 else config.PUBLIC_DENIED
+        self.store.set_public_reason(params['case_id'], 'denied', shown)
         return {'case_id': params['case_id'], 'status': 'denied'}
 
     # --- reporting tools -------------------------------------------------------------------------------
@@ -299,9 +312,11 @@ class ToolRuntime:
                 refund_id = self.payments.refund(case, case['requested_cents'], f'supervisor:{supervisor}', autonomous=False)
                 self.store.update_case(case_id, status='refunded', decision='approved',
                                        decision_reason=f'Approved by supervisor. {note}'.strip())
+                self.store.set_public_reason(case_id, 'refunded', config.PUBLIC_SUP_APPROVED)   
                 return {'ok': True, 'refund_id': refund_id}
             self.store.update_case(case_id, status='denied', decision='denied',
                                    decision_reason=f'Denied by supervisor. {note}'.strip())
+            self.store.set_public_reason(case_id, 'denied', config.PUBLIC_SUP_DENIED)
             return {'ok': True}
 
     def reverse_refund(self, case_id, supervisor, note=''):
