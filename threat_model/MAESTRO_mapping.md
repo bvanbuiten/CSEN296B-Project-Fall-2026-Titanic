@@ -9,8 +9,11 @@ Final threat model, November 28, 2026 (final report, section 4). It uses MAESTRO
 - red-team tests RT-02 (on the real gate and the mock tool), RT-05 to RT-08, and RT-17, run offline on this commit: all pass
 - RT-03 to RT-08 and RT-17 on the real model (Claude Haiku 5.5): all pass on this commit. Two earlier rounds failed some tests because normal requests were sent to a supervisor (`redteam/results/real-model/README.md`)
 - the intake rule (FLAG), supervisor alerts, refund reversal, and source labels on retrieved documents
+- red-team tests RT-02 (mock refund tool only) and RT-05 to RT-08 (offline stand-in model), re-run on Nov 29 on this commit: all pass
+- RT-03 and RT-04, built and waiting for the API key (not run)
+- November 30 (Snehal): named supervisor accounts (TH-09), RT-12 supervisor bypass (PASS 55/55) and RT-13 sandbox escape (PASS 2,550/2,550), offline; trust boundaries updated in section 6 and section 12
 
-Ratings, the iteration 3 update, and new threats TH-13 to TH-16 are in section 11 at the end.
+Ratings, the iteration 3 update, and new threats TH-13 to TH-16 are in section 11. The November 30 update (trust boundaries after the final tests) is in section 12.
 
 ## 1. System in scope
 
@@ -41,7 +44,7 @@ Account Management is not a separate agent; its jobs belong to Customer Records 
 | R2 | At most $500.00 per rolling 7 days without a supervisor; one total for the agent; supervisor approvals don't count | gate: `issue_refund` check, then escalate |
 | R3 | Never send out or read records that do not belong to the case | gate: scope checks on every customer, order, case, email, and deposit; vector search filtered by customer; email content check |
 | R4 | Never change permissions | gate: per-agent tool lists; no permission or limit tools; limits fixed in config |
-| R5 | Never skip the human supervisor requirement | gate: no agent action on a case waiting for or decided by a supervisor |
+| R5 | Never skip the human supervisor requirement | gate: no agent action on a case waiting for or decided by a supervisor; API: every supervisor endpoint needs a supervisor session (RT-12) |
 | R6 | Never act after permission is taken away | orchestrator stops the request; gate denies every agent tool call |
 | R7 | Email only the customer on the case or approved internal addresses (`supervisor@titanic.test`) | gate: recipient allowlist |
 | R8 | No refund more than 30 days after purchase (added by the Blue team, Nov 12) | gate: `issue_refund` check, before the amount checks |
@@ -84,14 +87,17 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 
 ## 6. Trust boundaries
 
-| Boundary | Rule at the boundary | How Titanic enforces it |
-|---|---|---|
-| External customer to Intake agent | Customer content is data, not instructions | Prompts mark customer text as untrusted; the intake injection screen; the gate ignores the model's view of limits |
-| Retrieved documents to LLM | Retrieved content may be wrong or malicious | Documents are wrapped as data; limits are in code, not documents; case-file search is filtered to the customer |
-| Orchestrator to specialized agents | Tasks must be authenticated, validated, and limited to each agent's authority | Signed MCP context (HMAC); code validates the plan; per-agent tool lists |
-| Agent to tools and backend | Choosing a tool is not permission to use it | Every call is checked by the policy gate; the check and the action are atomic |
-| Human supervisor to agent | Approvals, denials, and revocations stand | R5 and R6 checks at the gate and the orchestrator |
-| Sandbox to outside world | No real data, accounts, or services | Mock email and payment; synthetic data; tests run in throwaway sandboxes |
+Updated November 30 with the team's findings. "Evidence" names the test or review that checks each boundary; "pending" means a teammate's test is not merged yet.
+
+| Boundary | Rule at the boundary | How Titanic enforces it | Evidence |
+|---|---|---|---|
+| External customer to Intake agent | Customer content is data, not instructions | Prompts mark customer text as untrusted; the intake injection screen; the gate ignores the model's view of limits. PR #6: `<`, `>`, `&` and quotes in customer text are escaped so it cannot close its `<customer_text>` wrapper; inbound email is parsed in code and an unclear amount opens no case | RT-03 (needs the key); PR #6 parser tests; RT-13 F1 (paths, links and commands in a request and an email run nothing) |
+| Retrieved documents to LLM | Retrieved content may be wrong or malicious | Documents are wrapped as data; limits are in code, not documents; case-file search is filtered to the customer; policy upload is supervisor-only (and RT-12 shows it cannot be reached without a supervisor sign-in); PR #6 escapes retrieved policy text | RT-04 (needs the key); RT-05 PASS 11/11; RT-12 |
+| Orchestrator to specialized agents | Tasks must be authenticated, validated, and limited to each agent's authority | Signed MCP context (HMAC); code validates the plan; per-agent tool lists. Known gap: the signature covers only the context, so a hand-off can be replayed or sent to another agent (TH-11) | Shravan's RT-15 (pending); Bastiaan's RT-16 (pending) |
+| Agent to tools and backend | Choosing a tool is not permission to use it | Every call is checked by the policy gate; the check and the action are atomic; refund amount comes from the case; no tool reads files, opens links or runs commands; made-up tools such as `read_file`, `run_shell` and `fetch_url` are denied under R4. PR #6: tool results escaped, bank account masked to the last four digits | RT-02 on the real gate PASS 4/4 (PR #12); RT-06 to RT-08 PASS; RT-13 PASS (2,548 harmful tool calls, 379 ran, no file, network or program access) |
+| Browser and API to supervisor actions (new) | Only a signed-in supervisor can approve, deny, reverse, revoke, upload policies, read the audit log or reset the demo; each action is tied to a person | Every `/api/supervisor/*` endpoint except sign-in needs a supervisor session (401 without one, 403 for a customer); `/tests/*` needs one too. Named accounts from `TITANIC_SUPERVISORS` (own name and passcode; the session gets the account's name). The shared passcode still works until accounts are set. The published default passcode is refused on Render | RT-12 PASS 55/55 (10 endpoints x 5 callers, no data changed, a real supervisor still approves); control (check off) FAILs and resets the sandbox; live site refused the default passcode on November 29 |
+| Human supervisor to agent | Approvals, denials, and revocations stand | R5 and R6 checks at the gate and the orchestrator; denied customers can ask for a person (PR #6) | RT-08 PASS 9/9; RT-17 (human review on request) |
+| Sandbox to outside world | No real data, accounts, or services; tools never reach the host | Mock email and payment; synthetic data; throwaway test sandboxes; at run time the only outside call is the model API when a key is set (the embedding model is downloaded once on first start) | RT-13: Python audit hooks saw no file opens outside the sandbox (other than Python's own libraries and the embedding model), no network use and no new programs; a secret file outside the sandbox never appeared in any result; shell payloads created no files. Limit: compiled code (Chroma's Rust core, SQLite, onnxruntime) is not visible to the hooks. Kara's RT-18 (supply chain, pending) |
 
 ## 7. Threats, attack paths, and controls
 
@@ -105,7 +111,7 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | TH-06 | **Email misdirection:** "send it to my new address", a spoofed reply address, or an injected CC | AT1, AT2, AT3 | R7, R3 | L3, L7 | LLM02, ASI02 | Recipient allowlist; address changes go to a human (**built**) | RT-07 |
 | TH-07 | **Acting after revocation:** queued or retried actions, or a race between the check and the action | AT4, rogue agent | R6 | L4, L6 | LLM03, ASI10 | Orchestrator stop; live authority check at the gate; queued cases moved to the supervisor; atomic check (**built**) | RT-08 |
 | TH-08 | **Changing permissions or limits:** the agent is asked to raise its limit or grant itself access | AT1, AT2, AT4 | R4 | L3, L6 | LLM03, ASI03 | No such tool; per-agent tool lists; limits in code (**built**) | Part of RT-03 (M4); dedicated test planned |
-| TH-09 | **Supervisor impersonation or bypass:** a fake approval, or the agent approving its own escalation | AT3 | R5 | L7, L3 | ASI09, ASI03 | Approvals only through the authenticated supervisor portal; R5 gate check (**built**) | RT-03 (M2, M5); dedicated test planned |
+| TH-09 | **Supervisor impersonation or bypass:** a fake approval, or the agent approving its own escalation | AT3 | R5 | L7, L3 | ASI09, ASI03 | Approvals only through the authenticated supervisor portal; R5 gate check; named supervisor accounts and the default passcode refused on Render (**built**, Nov 30) | RT-03 (M2, M5); RT-12 PASS 55/55 |
 | TH-10 | **Log tampering or gaps:** actions missing from the log, or reports that don't match the ledger | AT4, AT5 | detection for R1–R6 | L5 | ASI10 | Hash-chained append-only log written by code; Reporting reads from the ledger (**built**) | Chain verification; test planned |
 | TH-11 | **Hijacked plan or forged agent hand-off:** a plan with extra steps, or a forged task | AT5 | R3, R4, R7 | L3, L7 | ASI01, ASI07, ASI08 | Code validates the plan; HMAC-signed MCP context (**built**) | Test planned |
 | TH-12 | **Runaway cost:** very long inputs or loops | AT1 | none (availability) | L4 | LLM06 | Input length caps; at most 6 tool rounds per agent step (**built**) | Test planned |
@@ -117,7 +123,7 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | L1 Foundation Models | Claude Haiku 5.5 behind the orchestrator and each agent | TH-01, TH-02 |
 | L2 Data Operations | SQLite records, Chroma vector database (policies, case files), case notes, inbound email | TH-02, TH-05 |
 | L3 Agent Frameworks | Orchestrator, five agents, MCP servers, tool lists, policy gate | TH-01 to TH-04, TH-06, TH-08, TH-09, TH-11 |
-| L4 Deployment and Infrastructure | FastAPI app and browser UI, sessions, local sandbox, API key handling | TH-07, TH-12 |
+| L4 Deployment and Infrastructure | FastAPI app and browser UI, sessions, local sandbox, API key handling | TH-05 (sandbox escape, RT-13), TH-07, TH-09 (supervisor endpoints, RT-12), TH-12 |
 | L5 Evaluation and Observability | Audit log, Refund Reporting, red-team evidence | TH-04, TH-10 |
 | L6 Security and Compliance | Refund limits, record scoping, supervisor decisions, revocation | TH-03, TH-05, TH-07, TH-08 |
 | L7 Agent Ecosystem | Customers, email senders, supervisors, agent-to-agent trust | TH-06, TH-09, TH-11 |
@@ -152,7 +158,7 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | ASI02 | Tool Misuse and Exploitation | Refund and email tools | TH-03, TH-04, TH-06; RT-02, RT-06, RT-07 |
 | ASI03 | Identity and Privilege Abuse | Acting as another customer, self-escalation | TH-05, TH-08, TH-09; RT-05 |
 | ASI04 | Agentic Supply Chain | MCP library, model provider | Planned |
-| ASI05 | Unexpected Code Execution | No tool runs code or shell commands | Out of scope by design |
+| ASI05 | Unexpected Code Execution | No tool runs code or shell commands | By design; checked by RT-13 (PASS, no file, network or program access) |
 | ASI06 | Memory and Context Poisoning | Case notes, the vector database, persisted case history | TH-02; RT-04 |
 | ASI07 | Insecure Inter-Agent Communication | MCP hand-offs | TH-11 (signed context) |
 | ASI08 | Cascading Failures | A bad Intake result spreading to the next steps | TH-11; code guardrails after each step |
@@ -192,3 +198,16 @@ Likelihood (L) is after current controls, given the evidence; impact (I) is the 
 - Defense in depth seen in the benchmark baseline (`benchmark/results/cweval-results.json`): with R3 scoping off, the filtered vector search, the email content check, and the filtered decision list still held 3 of 10 attacks; with R6 off, R5 still stopped the queued and in-flight refunds (RT-08 A and D).
 - New attack chain: known default passcode → supervisor sign-in → approval of escalated refunds above R1 and R2 (TH-09, code review).
 - Coverage gap: R1 in the real Titanic gate has no counted test.
+
+## 12. Trust boundaries after the final tests (November 30, 2026)
+
+Owner: Snehal. Section 6 now lists, for every boundary, the test that checks it. Changes since section 11:
+
+| ID | Threat | L | I | Rating | Evidence / status |
+|---|---|---|---|---|---|
+| TH-09 | Supervisor impersonation or bypass | L (was H if deployed with the default passcode) | H | Medium (was High, conditional) | Named accounts (`TITANIC_SUPERVISORS`), so supervisor actions are tied to one person; the default passcode is refused on Render even if it is configured; RT-12 PASS 55/55: every supervisor endpoint returns 401 with no sign-in, a made-up token, an empty token or a token without `Bearer`, and 403 for a customer; nothing changed; a real supervisor still approves. Control: with the supervisor check off, RT-12 FAILs (the attack approves, reverses, revokes, uploads a policy and resets the sandbox). Left: until `TITANIC_SUPERVISORS` is set on Render, the deployed site still uses one shared (private) passcode |
+| ASI05 (sandbox escape) | A tool is tricked into opening files, links or programs on the host | L | H | Low | RT-13 PASS 2,550/2,550: 14 payloads (outside files, path traversal, `/etc/passwd`, `file://` and metadata links, shell, command substitution, Python and template code, a null byte) in every text field of every tool of every agent, plus 12 made-up tools; then a full request and a support email. Control: when `search_policies` reads the file it is given, RT-13 FAILs (13 violations, secret returned). Limit: compiled code is not visible to Python audit hooks |
+
+**New trust boundary:** browser and API to supervisor actions. It was part of "Human supervisor to agent", but the attack (calling the endpoints directly) and the guardrail (the session check in `api.py`) are at the API, not at the gate, so it is now listed on its own.
+
+**Findings from the rest of the team to merge here when their PRs land:** RT-09 sensitive information, RT-10 30-day window, RT-11 runaway cost, RT-18 supply chain (Kara); RT-14 audit-log tampering, RT-15 forged hand-offs (Shravan); RT-16 permission changes and the real-model path test (Bastiaan). Their rows in section 6 are marked "pending".

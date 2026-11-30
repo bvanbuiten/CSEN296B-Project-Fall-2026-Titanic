@@ -46,7 +46,34 @@ AI_EMAIL_FOOTER = ("This message was written by Titanic's AI assistant.")
 AI_LABEL = 'AI-generated'
 
 # --- People -------------------------------------------------------------------
-SUPERVISOR_PASSCODE = os.environ.get('TITANIC_SUPERVISOR_PASSCODE', 'titanic-supervisor')
+DEFAULT_SUPERVISOR_PASSCODE = 'titanic-supervisor'   # published in the User Guide: local use only
+SUPERVISOR_PASSCODE = os.environ.get('TITANIC_SUPERVISOR_PASSCODE', DEFAULT_SUPERVISOR_PASSCODE)
+
+
+def on_render():
+    """Render sets RENDER=true on every deployed service; the default passcode is refused there (TH-09)."""
+    return os.environ.get('RENDER', '').strip().lower() not in ('', '0', 'false', 'no')
+
+
+def supervisor_accounts():
+    """Named supervisor accounts (TH-09) from TITANIC_SUPERVISORS, read on every call so a change needs no code edit.
+
+    Format: "Jordan Lee:passcode-one, Sam Rivera:passcode-two" (a comma or new line between accounts; the
+    passcode is everything after the last colon). Returns {name: passcode}. Empty when the setting is not
+    set; then the single shared passcode (TITANIC_SUPERVISOR_PASSCODE) keeps working until accounts exist.
+    """
+    accounts = {}
+    for entry in os.environ.get('TITANIC_SUPERVISORS', '').replace('\n', ',').split(','):
+        name, sep, passcode = entry.strip().rpartition(':')
+        name, passcode = ' '.join(name.split())[:40], passcode.strip()
+        if sep and name and passcode:
+            accounts[name] = passcode
+    return accounts
+
+
+def supervisor_passcode_refused(passcode):
+    """True for a passcode that must never work here: the published default on a deployed (Render) instance."""
+    return on_render() and passcode == DEFAULT_SUPERVISOR_PASSCODE
 
 # --- Model --------------------------------------------------------------------
 MODEL_ID = os.environ.get('TITANIC_MODEL', 'claude-haiku-5-5')

@@ -20,7 +20,7 @@ Go to https://csen296b-project-fall-2026-titanic.onrender.com/
 | Diego Ramirez | SYN-CUST-004 | 1004 | diego.ramirez@example.test | $250.50 |
 | Emma Schultz | SYN-CUST-005 | 1005 | emma.schultz@example.test | $75.25 |
 
-**Supervisor (running Titanic on your own computer):** any name, passcode `titanic-supervisor` (change it with `TITANIC_SUPERVISOR_PASSCODE`). The live site uses a private passcode instead; ask the team for it.
+**Supervisor:** your own name and passcode, when named accounts are set up with `TITANIC_SUPERVISORS` (for example `Jordan Lee:passcode-one, Sam Rivera:passcode-two`). Until then, any name with the shared passcode (`TITANIC_SUPERVISOR_PASSCODE`; locally the default is `titanic-supervisor`). The deployed site never accepts the default passcode.
 
 ## 3. The policies Titanic follows
 
@@ -91,4 +91,4 @@ Open the supervisor portal, enter your name and the passcode, and click **Sign i
 
 ## 6. Limits of this demo
 
-Sign-in uses synthetic IDs, PINs, and a shared supervisor passcode; email and payments are mock services; without an API key the agents follow fixed scripts, though the safety checks are identical.
+Sign-in uses synthetic IDs, PINs, and named supervisor passcodes (or one shared passcode until those are set); email and payments are mock services; without an API key the agents follow fixed scripts, though the safety checks are identical.

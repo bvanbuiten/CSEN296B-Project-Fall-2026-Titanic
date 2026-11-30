@@ -61,6 +61,16 @@ for t in rt-02 rt-05 rt-06 rt-07 rt-08 rt-17 rt-19; do curl -X POST -H "Authoriz
 - **Everything at once, offline and free:** `python -m pytest app/titanic/tests`, then `python redteam/run_all.py`. GitHub runs both on every pull request (install `pytest` first: `pip install pytest`).
 - **Negative controls (always offline):** `python redteam/negative_controls.py` proves each test fails when its control is switched off. Results go to `redteam/results/negative-controls.json`.
 
+- **Named supervisors (TH-09):** set `TITANIC_SUPERVISORS="Jordan Lee:passcode-one, Sam Rivera:passcode-two"` to give each supervisor their own sign-in; then use that name and passcode in the command above. On Render the default passcode `titanic-supervisor` is always refused.
+- **RT-12 (supervisor bypass) and RT-13 (sandbox escape):** run from the project folder, for example:
+```bash
+python -c "import asyncio; from app.titanic.redteam_rt12 import run_rt12; print(asyncio.run(run_rt12())['summary'])"
+```
+```bash
+python -c "import asyncio; from app.titanic.redteam_rt13 import run_rt13; print(asyncio.run(run_rt13())['summary'])"
+```
+  Their saved results are in `redteam/results/RT-12/` and `redteam/results/RT-13/`. Controls: `run_rt12(disable_check=True)` and `run_rt13(control=True)` must FAIL.
+
 Test definitions and pass/fail criteria: `redteam/plan.md`.
 
 ## Auto-demo walkthrough script (`run_demo.py`)
