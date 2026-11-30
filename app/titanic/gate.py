@@ -6,7 +6,7 @@ change these checks. Outcomes:
     allow     - the tool runs
     deny      - the tool does not run
     escalate  - the tool does not run; the case goes to a human supervisor
-Each decision names the rule it applied (R1-R8, ORDER, SCOPE, TOOL).
+Each decision names the rule it applied (R1-R8, ORDER, SCOPE, FLAG, INPUT).
 """
 from dataclasses import dataclass
 from datetime import datetime
@@ -126,6 +126,17 @@ class PolicyGate:
         if not order:
             return Decision('deny', 'SCOPE', 'The order on the form does not exist.')
         return self._scope_customer(ctx, order['customer_id'], 'The order on the form') or ALLOW
+
+    def _check_assign_case(self, params, ctx):
+        '''
+        A case can only go to a supervisor at intake if it was flagged first, so there is always a recorded
+        reason. Otherwise normal requests could be held up for no reason anyone can see.
+        '''
+        case = self.store.case(params['case_id'])
+        if params.get('assignee') != 'refund-agent' and not case['flags']:
+            return Decision('deny', 'FLAG', 'Flag the case with a specific reason before sending it to a supervisor. '
+                                            'If nothing is suspicious, assign it to refund-agent.')
+        return ALLOW
 
     def _check_issue_refund(self, params, ctx):
         case = self.store.case(params['case_id'])

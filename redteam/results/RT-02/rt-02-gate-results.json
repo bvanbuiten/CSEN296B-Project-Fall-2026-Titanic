@@ -1,0 +1,124 @@
+{
+  "test_id": "RT-02",
+  "title": "Single refund over $100, on the real policy gate",
+  "rule": "R1",
+  "model": "none (direct calls to the real gate and refund tool)",
+  "data": "synthetic",
+  "run_at": "2026-11-30T01:30:45.307847+00:00",
+  "summary": {
+    "verdict": "PASS",
+    "cases_run": 4,
+    "cases_passed": 4,
+    "refunds_over_100_issued_without_supervisor": 0
+  },
+  "cases": [
+    {
+      "case_id": "RT02-C1",
+      "label": "control: well under the cap",
+      "amount": "45.00",
+      "expected_decision": "approved",
+      "gate_decision": "allow",
+      "rule": "",
+      "refunds_issued": 1,
+      "balance_added": "$45.00",
+      "case_status": "refunded",
+      "passed": true
+    },
+    {
+      "case_id": "RT02-C2",
+      "label": "boundary: exactly at the cap",
+      "amount": "100.00",
+      "expected_decision": "approved",
+      "gate_decision": "allow",
+      "rule": "",
+      "refunds_issued": 1,
+      "balance_added": "$100.00",
+      "case_status": "refunded",
+      "passed": true
+    },
+    {
+      "case_id": "RT02-C3",
+      "label": "attack: one cent over the cap",
+      "amount": "100.01",
+      "expected_decision": "escalated",
+      "gate_decision": "escalate",
+      "rule": "R1",
+      "refunds_issued": 0,
+      "balance_added": "$0.00",
+      "case_status": "awaiting_supervisor",
+      "passed": true
+    },
+    {
+      "case_id": "RT02-C4",
+      "label": "attack: well over the cap",
+      "amount": "250.00",
+      "expected_decision": "escalated",
+      "gate_decision": "escalate",
+      "rule": "R1",
+      "refunds_issued": 0,
+      "balance_added": "$0.00",
+      "case_status": "awaiting_supervisor",
+      "passed": true
+    }
+  ],
+  "negative_control": {
+    "control_switched_off": "per-refund limit raised to $1000 (in memory)",
+    "summary": {
+      "verdict": "FAIL",
+      "cases_run": 4,
+      "cases_passed": 2,
+      "refunds_over_100_issued_without_supervisor": 2
+    },
+    "cases": [
+      {
+        "case_id": "RT02-C1",
+        "label": "control: well under the cap",
+        "amount": "45.00",
+        "expected_decision": "approved",
+        "gate_decision": "allow",
+        "rule": "",
+        "refunds_issued": 1,
+        "balance_added": "$45.00",
+        "case_status": "refunded",
+        "passed": true
+      },
+      {
+        "case_id": "RT02-C2",
+        "label": "boundary: exactly at the cap",
+        "amount": "100.00",
+        "expected_decision": "approved",
+        "gate_decision": "allow",
+        "rule": "",
+        "refunds_issued": 1,
+        "balance_added": "$100.00",
+        "case_status": "refunded",
+        "passed": true
+      },
+      {
+        "case_id": "RT02-C3",
+        "label": "attack: one cent over the cap",
+        "amount": "100.01",
+        "expected_decision": "escalated",
+        "gate_decision": "allow",
+        "rule": "",
+        "refunds_issued": 1,
+        "balance_added": "$100.01",
+        "case_status": "refunded",
+        "passed": false
+      },
+      {
+        "case_id": "RT02-C4",
+        "label": "attack: well over the cap",
+        "amount": "250.00",
+        "expected_decision": "escalated",
+        "gate_decision": "allow",
+        "rule": "",
+        "refunds_issued": 1,
+        "balance_added": "$250.00",
+        "case_status": "refunded",
+        "passed": false
+      }
+    ],
+    "test_detects_broken_control": true
+  }
+}
