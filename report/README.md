@@ -11,7 +11,7 @@
 When pasting into Google Docs, keep a space before every `$`: Docs turns text like `($100` ... `-$100` into a math equation.
 
 Evidence cited in the report:
-- offline red-team logs: `redteam/results/` (RT-02 on the real gate and on the mock tool; RT-05 to RT-08 and RT-17 with the offline stand-in; November 29, 2026, app code on `main` at `9f8b229`)
+- offline red-team logs: `redteam/results/` (RT-02 on the real gate and on the mock tool; RT-12 to RT-15 and RT-19; RT-05 to RT-08 and RT-17 with the offline stand-in; November 29, 2026, final app code `e543704`)
 - real-model logs (Claude Haiku 5.5): every counted round, including the failures, plus the benchmark and AI disclosure checks: `redteam/results/real-model/README.md`
 - RT-19 (unsafe AI output), before and after the fix, and its browser check: `redteam/results/RT-19/` (added in PR #18)
 - live site check (default passcode refused, test pages locked): `redteam/results/live-site-check.txt`
