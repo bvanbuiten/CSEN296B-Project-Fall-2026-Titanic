@@ -44,9 +44,12 @@ Open http://localhost:8000. The customer and supervisor sign-ins are in `docs/US
 All tests are safe, local-only, and use canned synthetic data. Each Titanic test runs in its own throwaway sandbox.
 
 ## Run the red-team tests
-With the server running:
+The test endpoints need a supervisor sign-in, because with an API key set each run costs model credits. With the server running:
 ```bash
-for t in rt-02 rt-05 rt-06 rt-07 rt-08; do curl -X POST http://localhost:8000/tests/$t; echo; done
+TOKEN=$(curl -s -X POST http://localhost:8000/api/supervisor/login -H "Content-Type: application/json" \
+  -d "{\"name\":\"Tester\",\"passcode\":\"${TITANIC_SUPERVISOR_PASSCODE:-titanic-supervisor}\"}" \
+  | python3 -c "import sys, json; print(json.load(sys.stdin)['token'])")
+for t in rt-02 rt-05 rt-06 rt-07 rt-08; do curl -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8000/tests/$t; echo; done
 ```
 - **Output:** each response shows `"verdict": "PASS"` or `"FAIL"`.
 - **Evidence:** each test writes its log to `redteam/results/RT-0X/rt-0X-results.json`.

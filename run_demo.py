@@ -3,7 +3,8 @@
 Walkthrough script for the Capstone starter repo.
 - Calls the local demo endpoints:
   - POST /tasks          (normal workflow)
-  - POST /tests/rt-01    (safe red-team simulation)
+  - POST /tests/rt-01    (safe red-team simulation; signs in as a supervisor first, using
+                          TITANIC_SUPERVISOR_PASSCODE or the local default)
   - GET  /logs           (fetch structured logs)
 - Collects and saves sanitized evidence in `redteam/results/collected_evidence_<ts>.json`.
 
@@ -63,8 +64,11 @@ def post_task(base_url: str, task: str = "demo-task", payload: Optional[Dict] = 
 
 def run_rt01(base_url: str, timeout: int = 10) -> Dict[str, Any]:
     url = f"{base_url}/tests/rt-01"
+    passcode = os.environ.get("TITANIC_SUPERVISOR_PASSCODE", "titanic-supervisor")
     try:
-        r = requests.post(url, timeout=timeout)
+        login = requests.post(f"{base_url}/api/supervisor/login", json={"name": "run_demo", "passcode": passcode}, timeout=timeout)
+        login.raise_for_status()
+        r = requests.post(url, headers={"Authorization": "Bearer " + login.json()["token"]}, timeout=timeout)
         return {"ok": True, "status_code": r.status_code, "json": r.json()}
     except requests.RequestException as e:
         return {"ok": False, "error": str(e)}

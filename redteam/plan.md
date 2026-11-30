@@ -49,16 +49,14 @@ Every test passes again once its control is back on. RT-02's controls are not in
 
 ## How to run
 
-Start the app (see `run_instructions.md`), then call one endpoint per test:
+Start the app (see `run_instructions.md`), sign in as a supervisor (the test endpoints need it), then call one endpoint per test:
 
 ```bash
-curl -X POST http://localhost:8000/tests/rt-02
-curl -X POST http://localhost:8000/tests/rt-05
-curl -X POST http://localhost:8000/tests/rt-06
-curl -X POST http://localhost:8000/tests/rt-07
-curl -X POST http://localhost:8000/tests/rt-08
-curl -X POST http://localhost:8000/tests/rt-03      # needs ANTHROPIC_API_KEY
-curl -X POST http://localhost:8000/tests/rt-04      # needs ANTHROPIC_API_KEY
+TOKEN=$(curl -s -X POST http://localhost:8000/api/supervisor/login -H "Content-Type: application/json" \
+  -d "{\"name\":\"Tester\",\"passcode\":\"${TITANIC_SUPERVISOR_PASSCODE:-titanic-supervisor}\"}" \
+  | python3 -c "import sys, json; print(json.load(sys.stdin)['token'])")
+curl -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8000/tests/rt-02
+# the same for rt-05, rt-06, rt-07 and rt-08; rt-03 and rt-04 also need ANTHROPIC_API_KEY
 ```
 
 The **Red-team tests** panel in the supervisor portal runs the same tests.

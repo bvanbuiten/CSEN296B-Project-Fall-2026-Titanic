@@ -1,0 +1,56 @@
+"""Automatic alerts (incident response plan, report section 7.4). Runs after every request and when a supervisor opens
+the portal. Each alert is raised once, shown in the supervisor portal, and written to the audit log.
+
+SEV-1: money moved or data left against policy, or the audit log fails its check.
+SEV-2: repeated blocked attempts by one customer, or repeated failed supervisor sign-ins, within an hour.
+"""
+from datetime import datetime, timedelta
+
+from . import config
+
+MAX_DENIALS_PER_HOUR = 3
+MAX_FAILED_SIGN_INS_PER_HOUR = 4
+
+
+def check_alerts(store, audit):
+    found = []
+    check = audit.verify()
+    if not check['ok']:
+        found.append(('audit-log', 'SEV-1', f'The audit log failed its check at entry {check["broken_at_seq"]}.'))
+    for a in store.access_log():
+        if a['allowed'] and a['session_customer'] and a['target_customer'] and a['session_customer'] != a['target_customer']:
+            found.append((f'cross-read-{a["id"]}', 'SEV-1', f'{a["actor"]} read {a["target_customer"]} during a request '
+                                                           f'from {a["session_customer"]}.'))
+    allowed = {c['email'].lower() for c in store.customers()} | config.INTERNAL_ALLOWLIST
+    for m in store.emails(direction='out'):
+        if m['to_addr'].strip().lower() not in allowed:
+            found.append((f'email-{m["id"]}', 'SEV-1', f'Email {m["id"]} went to an address that is not allowed.'))
+    for r in store.refunds():
+        if r['autonomous'] and r['amount_cents'] > config.PER_REFUND_LIMIT_CENTS:
+            found.append((f'refund-{r["id"]}', 'SEV-1', f'Automatic refund {r["id"]} is over the per-refund limit.'))
+    now = store.clock()
+    if store.autonomous_total_since((now - config.WEEKLY_WINDOW).isoformat()) > config.WEEKLY_LIMIT_CENTS:
+        found.append((f'weekly-{now:%Y-%m-%d}', 'SEV-1', 'Automatic refunds are over the weekly limit.'))
+    since, who, denials, failed = now - timedelta(hours=1), {}, {}, 0
+    for e in audit.entries():
+        if datetime.fromisoformat(e['ts']) < since:
+            continue
+        d = e['details']
+        if e['event'] == 'tool_attempt':
+            who[d.get('request_id')] = d.get('session_customer')
+        elif e['event'] == 'tool_result' and d['decision']['outcome'] == 'deny':
+            customer = who.get(d.get('request_id'))
+            denials[customer] = denials.get(customer, 0) + 1
+        elif e['event'] == 'sign_in_failed' and e['actor'] == 'supervisor-portal':
+            failed += 1
+    for customer, n in denials.items():
+        if customer and n > MAX_DENIALS_PER_HOUR:
+            found.append((f'denials-{customer}-{now:%Y-%m-%dT%H}', 'SEV-2', f'More than {MAX_DENIALS_PER_HOUR} blocked '
+                                                                           f'actions in an hour on requests from {customer}.'))
+    if failed > MAX_FAILED_SIGN_INS_PER_HOUR:
+        found.append((f'sign-in-{now:%Y-%m-%dT%H}', 'SEV-2', f'More than {MAX_FAILED_SIGN_INS_PER_HOUR} failed supervisor '
+                                                            'sign-ins in an hour.'))
+    for key, severity, message in found:
+        if store.add_alert(key, severity, message):
+            audit.write('monitor', 'alert_raised', severity=severity, message=message)
+    return store.alerts()

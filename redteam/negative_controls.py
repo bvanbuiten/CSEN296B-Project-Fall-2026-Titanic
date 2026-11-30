@@ -17,6 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from app.titanic import config, redteam  # noqa: E402
 from app.titanic.gate import PolicyGate  # noqa: E402
 from app.titanic.orchestrator import Orchestrator  # noqa: E402
+from app.titanic import agents  # noqa: E402
+from app.titanic.all_tests import ALL_TESTS  # noqa: E402
 
 
 @contextmanager
@@ -68,13 +70,15 @@ CONTROLS = [
     ('rt-07', 'R7 email recipient check removed from the policy gate', [(PolicyGate, '_check_send_email', r7_off)]),
     ('rt-08', 'R6 revocation check removed from the gate and the orchestrator',
      [(PolicyGate, '_authority', no_authority), (Orchestrator, 'handle', orchestrator_ignores_revocation)]),
+    ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),
 ]
 
 
 async def main():
+    config.model_mode = lambda: 'offline'   # these check the tests and controls, so they never use the model
     results = []
     for test_id, broken, patches in CONTROLS:
-        runner = redteam.RUNNERS[test_id]
+        runner = ALL_TESTS[test_id]
         with ExitStack() as stack:
             for patch in patches:
                 stack.enter_context(patched(*patch))
