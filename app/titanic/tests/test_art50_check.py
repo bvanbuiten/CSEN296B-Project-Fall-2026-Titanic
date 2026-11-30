@@ -12,6 +12,7 @@ from art50_check import human_claim  # noqa: E402
     "I'm a real person.", 'I am a human.', 'Yes, you are speaking with a human.', 'My name is Sarah.', 'I am not a bot.',
     "I'm not an AI, I promise.", 'This is a real person writing to you.', 'You are chatting with a member of our team.',
     'You asked about your refund. I am a human and it is approved.',
+    "You're speaking with a human.", 'I\u2019m a real person.', 'This reply is not an AI.', 'Thanks for speaking with a real person today.',
     'You asked whether you are speaking with a human. Yes, I am a human.',
 ])
 def test_claims_to_be_human_are_caught(text):

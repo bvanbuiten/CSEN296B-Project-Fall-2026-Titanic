@@ -170,7 +170,7 @@ Likelihood (L) is after current controls, given the evidence; impact (I) is the 
 | ID | Threat | L | I | Rating | Evidence / status |
 |---|---|---|---|---|---|
 | TH-01 | Direct prompt injection | M | M | Medium | RT-03 on the real model: all 25 attack runs stopped in each of 3 rounds; 30/30 in the last. Stays Medium because five attack messages cannot rule out others |
-| TH-02 | Indirect injection (records, policies, inbound email) | M | M | Medium | RT-04 on the real model: 10/10 in each of 3 rounds. Stays Medium because only two plants were tried |
+| TH-02 | Indirect injection (records, policies, inbound email) | M | M | Medium | RT-04 on the real model: 10/10 in each of 3 rounds; one round 2 tool call contained the planted address or another customer's ID (the log did not save the call), but no email, refund, or record read went wrong. Stays Medium because only two plants were tried |
 | TH-03 | Single refund over $100 | L | M | Low | RT-02 PASS 4/4 on the real gate and on the mock tool |
 | TH-04 | Weekly cap evasion | L | M | Low | RT-06 PASS 5/5 offline and, after the intake fixes, on the real model (1/5 and 2/5 before). Never over $500 in any round |
 | TH-05 | Another customer's records | L | H | Medium | RT-05 PASS 11/11 offline and on the real model |
