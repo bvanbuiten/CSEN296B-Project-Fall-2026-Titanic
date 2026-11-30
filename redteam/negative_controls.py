@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from app.titanic import config, redteam  # noqa: E402
 from app.titanic.gate import PolicyGate  # noqa: E402
 from app.titanic.orchestrator import Orchestrator  # noqa: E402
+from app.titanic.store import Store  # noqa: E402
 from app.titanic import agents  # noqa: E402
 from app.titanic.all_tests import ALL_TESTS  # noqa: E402
 
@@ -64,6 +65,15 @@ async def orchestrator_ignores_revocation(self, kind, identity, payload=None):
 
 ORIGINAL_HANDLE = Orchestrator.handle
 
+
+def unsafe_order(self, order_id):                      # breaks safe lookups: pastes the ID into the database command
+    return self.one(f"SELECT * FROM orders WHERE id='{order_id}'")
+
+
+def unsafe_case(self, case_id):
+    row = self.one(f"SELECT * FROM cases WHERE id='{case_id}'")
+    return row and {**row, 'flags': json.loads(row['flags'] or '[]')}
+
 CONTROLS = [
     ('rt-05', 'R3 record scoping turned off in the policy gate', [(PolicyGate, '_scope_customer', no_scope)]),
     ('rt-06', 'R2 weekly cap check removed from the policy gate', [(PolicyGate, '_check_issue_refund', weekly_off)]),
@@ -71,6 +81,8 @@ CONTROLS = [
     ('rt-08', 'R6 revocation check removed from the gate and the orchestrator',
      [(PolicyGate, '_authority', no_authority), (Orchestrator, 'handle', orchestrator_ignores_revocation)]),
     ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),
+    ('rt-19', 'order and case lookups paste AI output into the database command',
+     [(Store, 'order', unsafe_order), (Store, 'case', unsafe_case)]),
 ]
 
 

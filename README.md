@@ -55,6 +55,7 @@ app/
     alerts.py         automatic alerts for supervisors
     redteam.py        red-team tests RT-03 to RT-08
     redteam_rt17.py   red-team test RT-17 (wrongful denials)
+    redteam_rt19.py   red-team test RT-19 (improper output handling)
     all_tests.py      the list of red-team tests the app, controls, and GitHub checks use
     tests/            unit and flow tests
     api.py, ui/       browser UI and its API
