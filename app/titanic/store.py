@@ -8,7 +8,7 @@ import json
 import sqlite3
 import threading
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from . import config
 
@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS audit_incidents (
     id TEXT PRIMARY KEY, reason TEXT, detail TEXT, detected_at TEXT);
 CREATE TABLE IF NOT EXISTS handoff_nonces (
     nonce TEXT PRIMARY KEY, issued_at TEXT, used_at TEXT);
+CREATE TABLE IF NOT EXISTS request_slots (
+    id TEXT PRIMARY KEY, customer_id TEXT, kind TEXT, created_at TEXT);
 """
 
 # Tables a demo reset must not wipe: a recorded tampering incident stays recorded.
@@ -290,6 +292,29 @@ class Store:
                 return False
             finally:
                 self.conn.commit()
+
+    # --- request limits (TH-12) -------------------------------------------------------
+    def take_request_slot(self, customer_id, kind, limit, window):
+        """Count one request against the customer's limit. Returns None if it is allowed, else the seconds to wait.
+
+        The count and the insert are one database statement, so requests sent at the same moment cannot both
+        take the last slot. A refused request is not counted."""
+        now = self.clock()
+        since = (now - window).isoformat()
+        with self._lock:
+            self.conn.execute('DELETE FROM request_slots WHERE created_at <= ?', (since,))
+            taken = self.conn.execute(
+                'INSERT INTO request_slots SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM request_slots '
+                'WHERE customer_id=? AND kind=?) < ?',
+                (new_id('REQ'), customer_id, kind, now.isoformat(), customer_id, kind, limit)).rowcount
+            self.conn.commit()
+            if taken:
+                return None
+            first = self.one('SELECT MIN(created_at) AS t FROM request_slots WHERE customer_id=? AND kind=?',
+                             (customer_id, kind))['t']
+        if not first:
+            return int(window.total_seconds())
+        return max(1, int((datetime.fromisoformat(first) + window - now).total_seconds()) + 1)
 
     def audit_incidents(self):
         rows = self.q('SELECT * FROM audit_incidents ORDER BY detected_at, id')
