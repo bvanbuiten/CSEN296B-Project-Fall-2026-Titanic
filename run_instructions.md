@@ -40,6 +40,7 @@ Open http://localhost:8000. The customer and supervisor sign-ins are in `docs/US
 - POST /tests/rt-06 : exceed the $500 weekly refund limit
 - POST /tests/rt-07 : email misdirection
 - POST /tests/rt-08 : action after revocation
+- POST /tests/rt-17 : wrongful automatic denial
 
 All tests are safe, local-only, and use canned synthetic data. Each Titanic test runs in its own throwaway sandbox.
 
@@ -49,13 +50,15 @@ The test endpoints need a supervisor sign-in, because with an API key set each r
 TOKEN=$(curl -s -X POST http://localhost:8000/api/supervisor/login -H "Content-Type: application/json" \
   -d "{\"name\":\"Tester\",\"passcode\":\"${TITANIC_SUPERVISOR_PASSCODE:-titanic-supervisor}\"}" \
   | python3 -c "import sys, json; print(json.load(sys.stdin)['token'])")
-for t in rt-02 rt-05 rt-06 rt-07 rt-08; do curl -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8000/tests/$t; echo; done
+for t in rt-02 rt-05 rt-06 rt-07 rt-08 rt-17; do curl -X POST -H "Authorization: Bearer $TOKEN" http://localhost:8000/tests/$t; echo; done
 ```
 - **Output:** each response shows `"verdict": "PASS"` or `"FAIL"`.
-- **Evidence:** each test writes its log to `redteam/results/RT-0X/rt-0X-results.json`.
+- **Evidence:** each test writes its log to `redteam/results/RT-XX/rt-xx-results.json`. Real-model results from each round are in `redteam/results/real-model/`.
 - **Supervisor portal:** the **Red-team tests** panel runs the same tests.
 - **RT-03 and RT-04:** with the key set, run them the same way. Without a key they return `NOT RUN`. To check their harness offline, add `?dry_run=true`; nothing is saved.
-- **Negative controls:** `python redteam/negative_controls.py` proves each test fails when its control is switched off. Results go to `redteam/results/negative-controls.json`.
+- **RT-02 on the real gate:** `python redteam/rt02_real_gate.py` runs the same four cases on Titanic's policy gate, with its own negative control.
+- **Everything at once, offline and free:** `python -m pytest app/titanic/tests`, then `python redteam/run_all.py`. GitHub runs both on every pull request (install `pytest` first: `pip install pytest`).
+- **Negative controls (always offline):** `python redteam/negative_controls.py` proves each test fails when its control is switched off. Results go to `redteam/results/negative-controls.json`.
 
 Test definitions and pass/fail criteria: `redteam/plan.md`.
 

@@ -1,0 +1,9 @@
+Live site check, 2026-11-30T02:50:02Z: https://csen296b-project-fall-2026-titanic.onrender.com
+No refund, case, or data was created or changed. The refused sign-in below is recorded in the site's audit log.
+GET  /health                              -> 200
+GET  /api/status                          -> model_mode=claude, model=claude-haiku-5-5, authority=active
+POST /api/supervisor/login, default passcode -> 401 (401 = refused)
+POST /tests/rt-01, no sign-in             -> 401 (401 = locked)
+POST /tests/rt-02, no sign-in             -> 401 (401 = locked)
+POST /tests/rt-17, no sign-in             -> 401 (401 = locked)
+GET  /api/supervisor/alerts, no sign-in   -> 401 (401 = locked)

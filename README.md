@@ -40,7 +40,7 @@ Open http://localhost:8000. Demo sign-ins are in the user guide. To use the real
 ## Repo layout
 ```
 app/
-  main.py             FastAPI app: UI, API, and red-team test endpoints (RT-01 to RT-08)
+  main.py             FastAPI app: UI, API, and red-team test endpoints (supervisor sign-in needed)
   agent.py, retriever.py, refund.py   starter demo code and the RT-02 mock refund tool
   titanic/
     orchestrator.py   orchestrator agent: planner, MCP router, response aggregator
@@ -52,11 +52,16 @@ app/
     memory.py         short-term memory
     audit.py          append-only, hash-chained audit log
     llm.py            Claude Haiku 5.5 client (API key from the environment)
+    alerts.py         automatic alerts for supervisors
     redteam.py        red-team tests RT-03 to RT-08
+    redteam_rt17.py   red-team test RT-17 (wrongful denials)
+    all_tests.py      the list of red-team tests the app, controls, and GitHub checks use
+    tests/            unit and flow tests
     api.py, ui/       browser UI and its API
 data/seed/            synthetic customers, orders, case files, policies
 docs/                 user guide, architecture, decisions, screenshots
-redteam/              test plan, canned test data, results, negative controls
+redteam/              test plan, test data, results, negative controls, RT-02 on the real gate, offline runner
+.github/workflows/    GitHub checks: every test runs offline on each pull request
 benchmark/            CWEval benchmark script and results
 threat_model/         MAESTRO threat model
 report/               final report (PDF and its HTML source)
