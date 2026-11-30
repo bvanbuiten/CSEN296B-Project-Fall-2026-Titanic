@@ -82,6 +82,28 @@ def supervisor_passcode_refused(passcode):
     """True for a passcode that must never work here: the published default on a deployed (Render) instance."""
     return on_render() and passcode == DEFAULT_SUPERVISOR_PASSCODE
 
+# --- Signing keys (TH-10, TH-11) ---------------------------------------------
+# Both keys come from environment settings, which live outside the data folder, so someone who can
+# edit the audit log and the database still cannot produce valid signatures.
+DEFAULT_AUDIT_KEY = 'titanic-local-audit-key'   # public in this file: local use only
+
+
+def audit_key():
+    """Key that signs the saved audit anchor (TH-10). Set TITANIC_AUDIT_KEY on any deployed copy."""
+    return (os.environ.get('TITANIC_AUDIT_KEY', '').strip() or DEFAULT_AUDIT_KEY).encode()
+
+
+def audit_key_is_default():
+    return not os.environ.get('TITANIC_AUDIT_KEY', '').strip()
+
+
+def handoff_key():
+    """Shared key for agent hand-offs (TH-11) from TITANIC_HANDOFF_KEY, so several servers can check each other's
+    messages. None when not set: each process then makes its own random key, which never leaves it."""
+    key = os.environ.get('TITANIC_HANDOFF_KEY', '').strip()
+    return key.encode() if key else None
+
+
 # --- Model --------------------------------------------------------------------
 MODEL_ID = os.environ.get('TITANIC_MODEL', 'claude-haiku-5-5')
 API_KEY_PLACEHOLDER = 'PASTE_YOUR_KEY_HERE'

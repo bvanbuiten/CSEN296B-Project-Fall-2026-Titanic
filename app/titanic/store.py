@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS case_public (
 CREATE TABLE IF NOT EXISTS alerts (
     key TEXT PRIMARY KEY, severity TEXT, message TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS audit_anchor (
-    id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER, hash TEXT, updated_at TEXT);
+    id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER, hash TEXT, updated_at TEXT, mac TEXT);
 CREATE TABLE IF NOT EXISTS audit_incidents (
     id TEXT PRIMARY KEY, reason TEXT, detail TEXT, detected_at TEXT);
 CREATE TABLE IF NOT EXISTS handoff_nonces (
@@ -70,6 +70,9 @@ class Store:
         self.conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        anchor_cols = {r['name'] for r in self.conn.execute('PRAGMA table_info(audit_anchor)')}
+        if 'mac' not in anchor_cols:   # a database made before the anchor was signed
+            self.conn.execute('ALTER TABLE audit_anchor ADD COLUMN mac TEXT')
 
     # --- helpers --------------------------------------------------------------
     def now(self):
@@ -267,10 +270,11 @@ class Store:
     # --- audit anchor and tampering incidents (TH-10) ----------------------------
     def audit_anchor(self):
         """The latest audit entry number and hash, as last written by the app. None if never set."""
-        return self.one('SELECT seq, hash, updated_at FROM audit_anchor WHERE id=1')
+        return self.one('SELECT seq, hash, updated_at, mac FROM audit_anchor WHERE id=1')
 
-    def set_audit_anchor(self, seq, hash_):
-        self.x('INSERT OR REPLACE INTO audit_anchor VALUES (1,?,?,?)', (seq, hash_, self.now()))
+    def set_audit_anchor(self, seq, hash_, mac=None):
+        self.x('INSERT OR REPLACE INTO audit_anchor (id, seq, hash, updated_at, mac) VALUES (1,?,?,?,?)',
+               (seq, hash_, self.now(), mac))
 
     def record_audit_incident(self, reason, detail):
         self.x('INSERT INTO audit_incidents VALUES (?,?,?,?)',

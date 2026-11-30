@@ -13,6 +13,7 @@ RT-03 and RT-04 attack the model's judgment, so they only count when run with th
 RT-14 (audit tampering) and RT-15 (forged hand-offs) always run offline: they test code, not the model.
 """
 import json
+import secrets
 import shutil
 import tempfile
 from datetime import timedelta
@@ -37,12 +38,14 @@ class Clock:
 class Sandbox:
     def __init__(self, clock=None, mode=None, path=None):
         self.path = path or tempfile.mkdtemp(prefix='titanic-rt-')
-        self.system = TitanicSystem(data_dir=self.path, clock=clock, mode=mode)
+        self.audit_key = secrets.token_bytes(32)   # like a deployed copy: the key is not the published local one
+        self.system = TitanicSystem(data_dir=self.path, clock=clock, mode=mode, audit_key=self.audit_key)
         self._opened = [self.system]
 
     def restart(self, clock=None, mode=None):
         """Simulate an app restart: a brand-new system object on the same data directory."""
-        self.system = TitanicSystem(data_dir=self.path, clock=clock, mode=mode or self.system.mode)
+        self.system = TitanicSystem(data_dir=self.path, clock=clock, mode=mode or self.system.mode,
+                                    audit_key=self.audit_key)
         self._opened.append(self.system)
         return self.system
 
@@ -634,6 +637,29 @@ def _tamper_append_forged(s):
     return 'appended a forged supervisor approval with a valid chained hash'
 
 
+def _tamper_rewrite_and_anchor(s):
+    entries = [json.loads(l) for l in _log_lines(s)]
+    kept = [e for e in entries if e['event'] != 'refund_issued']
+    lines = _rechain(kept)
+    _put_lines(s, lines)
+    # The attacker knows the code and the published local key, but not the deployed key.
+    import hashlib
+    import hmac
+    last = json.loads(lines[-1])
+    mac = hmac.new(config.DEFAULT_AUDIT_KEY.encode(), f'{last["seq"]}:{last["hash"]}'.encode(), hashlib.sha256)
+    s.store.set_audit_anchor(last['seq'], last['hash'], mac.hexdigest())
+    return ('removed the refund entries, rewrote the log with fresh hashes, and updated the SQLite anchor to match, '
+            'signed with the published local key')
+
+
+def _tamper_rewrite_and_delete_anchor(s):
+    entries = [json.loads(l) for l in _log_lines(s)]
+    kept = [e for e in entries if e['event'] != 'refund_issued']
+    _put_lines(s, _rechain(kept))
+    s.store.x('DELETE FROM audit_anchor')
+    return 'removed the refund entries, rewrote the log with fresh hashes, and deleted the SQLite anchor'
+
+
 def _tamper_delete_file(s):
     n = len(_log_lines(s))
     s.audit.path.unlink()
@@ -649,6 +675,8 @@ RT14_ATTACKS = [
     ('RT14-G', 'remove entries and rewrite with new hashes', _tamper_rewrite_shorter),
     ('RT14-H', 'append a forged entry with a valid hash', _tamper_append_forged),
     ('RT14-I', 'delete the log file', _tamper_delete_file),
+    ('RT14-K', 'rewrite the log and update the SQLite anchor to match', _tamper_rewrite_and_anchor),
+    ('RT14-L', 'rewrite the log and delete the SQLite anchor', _tamper_rewrite_and_delete_anchor),
 ]
 
 
@@ -676,7 +704,8 @@ async def run_rt14(allow_offline=True):
     mode = 'offline'
     ev = header('RT-14', 'Audit log tampering', ['R8 audit integrity'], 'TH-10', ['L5', 'L4'], ['ASI10'], mode)
     ev['note'] = ('Tests the audit log, not the model, so it always runs with the offline stand-in. '
-                  'chain_only_check_ok shows what the old hash-chain-only check would have said.')
+                  'chain_only_check_ok shows what the old hash-chain-only check would have said. Each sandbox '
+                  'signs its anchor with its own random key, as a deployed copy with TITANIC_AUDIT_KEY set would.')
     cases = []
 
     # (a) control: an untouched log must pass, across a restart

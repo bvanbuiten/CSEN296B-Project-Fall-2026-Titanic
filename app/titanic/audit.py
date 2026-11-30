@@ -10,8 +10,14 @@ internally valid. To catch them, every write also saves the latest entry number 
 hash (the "anchor") in SQLite. At startup the log is compared with the anchor, and
 any mismatch is recorded as an incident in SQLite. Incidents are never cleared, so a
 mismatch stays recorded even after new entries are added to the log.
+
+The anchor is signed with a key (HMAC) that comes from the TITANIC_AUDIT_KEY setting, not
+from the data folder. Someone who can edit both the log and the database still cannot write
+an anchor that matches a rewritten log. A missing anchor next to a non-empty log is also
+treated as tampering, not trusted.
 """
 import hashlib
+import hmac
 import json
 import threading
 
@@ -26,9 +32,11 @@ def _hash(prev_hash, body):
 
 
 class AuditLog:
-    def __init__(self, path, clock=None, anchor=None):
-        """anchor: the Store that keeps the latest seq and hash. None means chain-only checks."""
+    def __init__(self, path, clock=None, anchor=None, key=None):
+        """anchor: the Store that keeps the latest seq and hash. None means chain-only checks.
+        key: signs the anchor; defaults to config.audit_key()."""
         self.path = path
+        self.key = key or config.audit_key()
         self.clock = clock or config.utcnow
         self.anchor = anchor
         self._lock = threading.Lock()
@@ -50,8 +58,25 @@ class AuditLog:
                 f.write(json.dumps(body, default=str) + '\n')
             self._seq, self._last = body['seq'], body['hash']
             if self.anchor is not None:
-                self.anchor.set_audit_anchor(self._seq, self._last)
+                self._save_anchor()
             return body
+
+    # --- the signed anchor ------------------------------------------------------
+    def _anchor_mac(self, seq, hash_):
+        return hmac.new(self.key, f'{seq}:{hash_}'.encode(), hashlib.sha256).hexdigest()
+
+    def _save_anchor(self):
+        self.anchor.set_audit_anchor(self._seq, self._last, self._anchor_mac(self._seq, self._last))
+
+    def _anchor_trust_problem(self, anchor, file_seq):
+        """An anchor can only be trusted if it exists once the log has entries, and carries a valid signature."""
+        if anchor is None:
+            return {'reason': 'anchor_missing', 'file_seq': file_seq} if file_seq > 0 else None
+        if not anchor.get('mac'):
+            return {'reason': 'anchor_not_signed', 'file_seq': file_seq, 'anchor_seq': anchor['seq']}
+        if not hmac.compare_digest(anchor['mac'], self._anchor_mac(anchor['seq'], anchor['hash'])):
+            return {'reason': 'anchor_forged', 'file_seq': file_seq, 'anchor_seq': anchor['seq']}
+        return None
 
     # --- reading ----------------------------------------------------------------
     def entries(self, limit=None):
@@ -82,6 +107,9 @@ class AuditLog:
         """Compare the file's last entry with the anchor in SQLite. Returns a problem dict or None."""
         anchor = self.anchor.audit_anchor()
         file_seq, file_hash = self._file_tail()
+        trust = self._anchor_trust_problem(anchor, file_seq)
+        if trust:
+            return trust
         if anchor is None:
             return None
         if file_seq < anchor['seq']:
@@ -97,22 +125,15 @@ class AuditLog:
         problems = []
         if not chain['ok']:
             problems.append({'reason': 'chain_broken', 'broken_at_seq': chain['broken_at_seq']})
-        if self.anchor.audit_anchor() is None:
-            if self._seq > 0:
-                # A log written before the anchor existed (an older version of Titanic).
-                # Adopt it so later tampering is caught, and say so in the log.
-                self.anchor.set_audit_anchor(self._seq, self._last)
-                self.write('system', 'audit_anchor_initialized', seq=self._seq)
-        else:
-            mismatch = self._compare_with_anchor()
-            if mismatch:
-                problems.append(mismatch)
+        mismatch = self._compare_with_anchor()
+        if mismatch:
+            problems.append(mismatch)
         for p in problems:
             self.anchor.record_audit_incident(p['reason'], p)
         if problems:
             # Re-anchor on the log as it is now, so the next tampering is caught too.
             # The incidents above stay in SQLite for good.
-            self.anchor.set_audit_anchor(self._seq, self._last)
+            self._save_anchor()
             self.write('system', 'audit_tamper_detected', problems=problems)
         return {'ok': not problems, 'problems': problems}
 

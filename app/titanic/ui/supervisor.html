@@ -108,6 +108,9 @@
       truncated: `Log cut off: ends at entry ${v.file_seq}, but the app wrote up to ${v.anchor_seq}`,
       rewritten: 'Log rewritten: last entry does not match the saved hash',
       unexpected_entries: `Log has entries the app did not write (${v.file_seq} vs ${v.anchor_seq})`,
+      anchor_missing: `Saved copy of the last entry is missing (log has ${v.file_seq} entries)`,
+      anchor_forged: 'Saved copy of the last entry was changed without the audit key',
+      anchor_not_signed: 'Saved copy of the last entry is not signed',
     }[v.reason] || 'Audit log check failed';
     const n = (v.incidents || []).length;
     return esc(why) + (n ? ` · ${n} recorded incident${n > 1 ? 's' : ''}` : '');

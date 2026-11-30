@@ -23,6 +23,12 @@ def _audit_problem(v):
         return 'log rewritten: the last entry does not match the saved hash'
     if reason == 'unexpected_entries':
         return f'log has entries the app did not write ({v.get("file_seq")} entries, the app wrote {v.get("anchor_seq")})'
+    if reason == 'anchor_missing':
+        return f'the saved copy of the last entry is missing, but the log has {v.get("file_seq")} entries'
+    if reason == 'anchor_forged':
+        return 'the saved copy of the last entry was changed without the audit key'
+    if reason == 'anchor_not_signed':
+        return 'the saved copy of the last entry is not signed'
     return reason
 
 
@@ -34,6 +40,13 @@ def check_alerts(store, audit):
     for inc in check.get('incidents', []):   # TH-10: one alert per tampering incident, so a second one is not missed
         found.append((f'audit-incident-{inc["id"]}', 'SEV-1',
                       f'Audit log tampering detected at startup: {_audit_problem(inc["detail"])}.'))
+    if config.on_render():   # a deployed copy must not use the published local keys (TH-10, TH-11)
+        if config.audit_key_is_default():
+            found.append(('audit-key-default', 'SEV-2', 'TITANIC_AUDIT_KEY is not set, so the audit log check uses the '
+                                                       'published local key.'))
+        if config.handoff_key() is None:
+            found.append(('handoff-key-missing', 'SEV-2', 'TITANIC_HANDOFF_KEY is not set, so only one server can '
+                                                         'check agent hand-offs.'))
     for a in store.access_log():
         if a['allowed'] and a['session_customer'] and a['target_customer'] and a['session_customer'] != a['target_customer']:
             found.append((f'cross-read-{a["id"]}', 'SEV-1', f'{a["actor"]} read {a["target_customer"]} during a request '

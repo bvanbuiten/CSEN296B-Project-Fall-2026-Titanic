@@ -71,6 +71,10 @@ def chain_only_startup(self):                          # breaks TH-10: no compar
     return {'ok': True, 'problems': []}
 
 
+def trust_any_anchor(self, anchor, file_seq):           # breaks the TH-10 key: unsigned or missing anchors accepted
+    return None
+
+
 ORIGINAL_VERIFY_HANDOFF = agents.verify_handoff
 
 
@@ -104,6 +108,8 @@ CONTROLS = [
     ('rt-13', 'one tool (search_policies) reads whatever file it is given', []),
     ('rt-14', 'audit log checks only the hash chain (no SQLite anchor at startup or in verify)',
      [(AuditLog, '_check_anchor_at_startup', chain_only_startup), (AuditLog, 'verify', AuditLog.verify_chain)]),
+    ('rt-14', 'saved anchor not checked for its key signature, and a missing anchor accepted',
+     [(AuditLog, '_anchor_trust_problem', trust_any_anchor)]),
     ('rt-15', 'agent hand-off signature check skipped (age, replay and recipient checks kept)',
      [(agents, 'verify_handoff', no_signature_check)]),
     ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),

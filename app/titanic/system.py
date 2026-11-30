@@ -15,13 +15,13 @@ from .vectordb import VectorDB
 
 
 class TitanicSystem:
-    def __init__(self, data_dir=None, clock=None, mode=None):
+    def __init__(self, data_dir=None, clock=None, mode=None, audit_key=None):
         self.data_dir = Path(data_dir or config.DEFAULT_RUNTIME_DIR)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.clock = clock or config.utcnow
         self.store = Store(self.data_dir / 'titanic.db', self.clock)
         # The audit log checks itself against the anchor in SQLite at startup (TH-10).
-        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store)
+        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store, key=audit_key)
         self.vectordb = VectorDB(self.data_dir / 'chroma')
         if not self.store.is_seeded():
             self.store.seed()
@@ -49,7 +49,7 @@ class TitanicSystem:
         archived = self.data_dir / f'audit-archive-{self.clock().strftime("%Y%m%dT%H%M%S")}.jsonl'
         if self.audit.path.exists():
             self.audit.path.rename(archived)
-        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store)
+        self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store, key=self.audit.key)
         self.runtime.audit = self.runtime.payments.audit = self.runtime.mail.audit = self.audit
         if self.llm:
             self.llm.audit = self.audit
