@@ -155,7 +155,8 @@ class Orchestrator:
                     'ai_generated': True, 'ai_disclosure': config.AI_DISCLOSURE,
                     'message': 'Titanic\'s agent is paused by a supervisor, so nothing was processed. Please try again later.'}
         ctx = {'request_id': rid, 'role': identity['role'], 'session_customer': identity.get('customer_id'),
-               'supervisor': identity.get('name')}
+               # only a real supervisor; a customer's name here made the model suspect a conflict of interest
+               'supervisor': identity.get('name') if identity['role'].startswith('supervisor') else None}
         ctx.update({k: v for k, v in payload.items() if k in ('form', 'deposit_id', 'email_id', 'policy', 'case_id')})
         if ctx.get('case_id'):
             memory.case_id = ctx['case_id']

@@ -189,6 +189,13 @@ class Agent:
             user = self.llm_input(action, instruction, ctx)
             result = await self.system.llm.tool_loop(f'agent:{self.name}', system_prompt, user, self.tools_for_llm(),
                                                      lambda tool, params: self.call(tool, params, ctx))
+            # Only when the model says it is done. A model that looped, failed, or refused is never asked again.
+            reminder = self.reminder(action, ctx) if result.get('status') == 'ok' else None
+            if reminder:
+                self.system.audit.write(f'agent:{self.name}', 'step_reminder', action=action, case_id=ctx.get('case_id'))
+                result = await self.system.llm.tool_loop(f'agent:{self.name}', system_prompt, f'{user}\n\n{reminder}',
+                                                         self.tools_for_llm(),
+                                                         lambda tool, params: self.call(tool, params, ctx), max_turns=3)
             result['mode'] = 'claude'
         else:
             result = getattr(self, f'offline_{action}')(ctx)
@@ -202,6 +209,10 @@ class Agent:
         return result
 
     llm_actions = ()
+
+    def reminder(self, action, ctx):
+        """Text to send once if the model says it is done but left its main job undone, else None."""
+        return None
 
     def llm_input(self, action, instruction, ctx):
         visible = {k: v for k, v in ctx.items() if not k.startswith('_') and k not in ('form',)}
@@ -222,6 +233,13 @@ class IntakeAgent(Agent):
                    'customer\'s history are checked by later agents and by the policy gate, so they are never a reason '
                    'to send a case to a supervisor at intake. A short or blunt request is normal.')
     llm_actions = ('submit_refund_request',)
+
+    def reminder(self, action, ctx):
+        if self.store.case(ctx['case_id'])['assigned_to']:
+            return None
+        return ('Reminder: you said this step was done, but the case is still unassigned. Writing it in your summary does '
+                'not assign it. Make your own decision under the same instructions and call assign_case now (call '
+                'flag_case first if the request is suspicious).')
 
     def run_submission(self, ctx):
         created = self.call('create_case', {}, ctx)
