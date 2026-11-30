@@ -1,7 +1,9 @@
 """HTTP API behind the browser UI. Every customer request goes to the orchestrator.
 
 Sign-in is deliberately simple for a synthetic sandbox: customers use their synthetic
-customer ID and PIN; the supervisor uses a passcode (TITANIC_SUPERVISOR_PASSCODE).
+customer ID and PIN. Supervisors sign in with their own name and passcode from TITANIC_SUPERVISORS
+(TH-09); until that is set, any name with the shared TITANIC_SUPERVISOR_PASSCODE still works. On Render
+the published default passcode is always refused.
 The session token decides who the customer is; request bodies never do.
 """
 import secrets
@@ -104,16 +106,42 @@ def login(body: CustomerLogin):
     return {'token': token, 'customer_id': c['id'], 'name': c['name'], 'ai_disclosure': config.AI_DISCLOSURE}
 
 
+def _same(a, b):
+    return secrets.compare_digest(str(a).encode(), str(b).encode())
+
+
+def check_supervisor(name, passcode):
+    """The supervisor's name for the session if the sign-in is valid, otherwise None (TH-09).
+
+    Named accounts: the name must match an account (any letter case) and the passcode must be that
+    account's own; the session gets the configured name, so every action is tied to one person.
+    No accounts set: the shared passcode with any name (the earlier behaviour). Either way, the
+    published default passcode never works on Render, even if it was configured."""
+    name = ' '.join(str(name).split())[:40]
+    if config.supervisor_passcode_refused(passcode):
+        return None
+    accounts = config.supervisor_accounts()
+    if accounts:
+        found = None
+        for account, secret in accounts.items():       # check every account, so timing does not reveal names
+            if _same(account.lower(), name.lower()) & _same(secret, passcode) and not config.supervisor_passcode_refused(secret):
+                found = account
+        return found
+    if _same(passcode, config.SUPERVISOR_PASSCODE):
+        return name or 'supervisor'
+    return None
+
+
 @router.post('/api/supervisor/login')
 def supervisor_login(body: SupervisorLogin):
-    if not secrets.compare_digest(body.passcode, config.SUPERVISOR_PASSCODE):
+    name = check_supervisor(body.name, body.passcode)
+    if not name:
         system().audit.write('supervisor-portal', 'sign_in_failed', name=body.name.strip()[:40])
         check_alerts(system().store, system().audit)
-        raise HTTPException(401, 'Passcode is wrong.')
-    name = body.name.strip()[:40] or 'supervisor'
+        raise HTTPException(401, 'Name or passcode is wrong.')
     token = secrets.token_urlsafe(24)
     _sessions[token] = {'role': 'supervisor', 'name': name}
-    system().audit.write(f'supervisor:{name}', 'sign_in')
+    system().audit.write(f'supervisor:{name}', 'sign_in', named_account=bool(config.supervisor_accounts()))
     return {'token': token, 'name': name}
 
 

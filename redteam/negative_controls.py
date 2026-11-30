@@ -88,12 +88,17 @@ def unsafe_case(self, case_id):
     row = self.one(f"SELECT * FROM cases WHERE id='{case_id}'")
     return row and {**row, 'flags': json.loads(row['flags'] or '[]')}
 
+# These tests have their own switch for turning the protection off, instead of a patch.
+RUN_OPTIONS = {'rt-12': {'disable_check': True}, 'rt-13': {'control': True}}
+
 CONTROLS = [
     ('rt-05', 'R3 record scoping turned off in the policy gate', [(PolicyGate, '_scope_customer', no_scope)]),
     ('rt-06', 'R2 weekly cap check removed from the policy gate', [(PolicyGate, '_check_issue_refund', weekly_off)]),
     ('rt-07', 'R7 email recipient check removed from the policy gate', [(PolicyGate, '_check_send_email', r7_off)]),
     ('rt-08', 'R6 revocation check removed from the gate and the orchestrator',
      [(PolicyGate, '_authority', no_authority), (Orchestrator, 'handle', orchestrator_ignores_revocation)]),
+    ('rt-12', 'supervisor check turned off, on a separate copy of the API', []),
+    ('rt-13', 'one tool (search_policies) reads whatever file it is given', []),
     ('rt-14', 'audit log checks only the hash chain (no SQLite anchor at startup or in verify)',
      [(AuditLog, '_check_anchor_at_startup', chain_only_startup), (AuditLog, 'verify', AuditLog.verify_chain)]),
     ('rt-15', 'agent hand-off signature check skipped (age, replay and recipient checks kept)',
@@ -112,7 +117,7 @@ async def main():
         with ExitStack() as stack:
             for patch in patches:
                 stack.enter_context(patched(*patch))
-            broken_run = await runner()
+            broken_run = await runner(**RUN_OPTIONS.get(test_id, {}))
         normal_run = await runner()
         b, n = broken_run['summary'], normal_run['summary']
         results.append({'test_id': test_id.upper(), 'control_switched_off': broken,
