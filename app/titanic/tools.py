@@ -11,6 +11,7 @@ import threading
 
 from . import config
 from .gate import Decision, PolicyGate
+from .sanitize import internal_text
 
 # Tools that read customer records; every call is written to the records-access log.
 RECORD_TOOLS = {'get_customer_profile', 'get_order', 'list_orders', 'search_case_files', 'get_case',
@@ -24,6 +25,12 @@ def mask_account(acc):
     '''
     acc = str(acc or '')
     return '****' + acc[-4:]
+
+def customer_reason(text, default):
+    """A decision reason is shown to the customer, so internal text in it is replaced with a plain default."""
+    text = (text or '').strip()
+    return default if not text or internal_text(text) else text[:600]
+
 
 class MockPaymentService:
     """'Issues' a refund by crediting the customer's Titanic account balance. No real money."""
@@ -83,6 +90,7 @@ class ToolRuntime:
         self.payments = MockPaymentService(store, audit)
         self.mail = MockEmailService(store, audit)
         self._lock = threading.RLock()     # gate check + execution happen atomically
+        self.review_denials = config.HUMAN_REVIEW_OF_DENIALS
         self.on_tool_attempt = None        # test hook: runs after the agent decides, before the gate
 
     # --- the gated call path -----------------------------------------------------------
@@ -232,7 +240,8 @@ class ToolRuntime:
 
     def t_upload_policy(self, params, ctx):
         pid = self.store.add_policy(params['title'], params['body'], ctx.get('supervisor', 'supervisor'))
-        self.vectordb.add_policy(pid, params['title'], params['body'])
+        self.vectordb.add_policy(pid, params['title'], params['body'],
+                                 f'uploaded by {ctx.get("supervisor", "supervisor")}, {self.store.now()[:10]}')
         return {'policy_id': pid, 'title': params['title']}
 
     # --- refund tools --------------------------------------------------------------------------------
@@ -243,7 +252,7 @@ class ToolRuntime:
         case = self.store.case(params['case_id'])
         refund_id = self.payments.refund(case, case['requested_cents'], 'agent', autonomous=True)
         self.store.update_case(case['id'], status='refunded', decision='approved',
-                               decision_reason=params.get('reason') or 'Approved under the refund policy.')
+                               decision_reason=customer_reason(params.get('reason'), 'Approved under the refund policy.'))
         return {'case_id': case['id'], 'refund_id': refund_id, 'amount': config.money(case['requested_cents']),
                 'status': 'refunded'}
 
@@ -254,11 +263,14 @@ class ToolRuntime:
         return {'case_id': case_id, 'status': 'awaiting_supervisor', 'rule': rule}
 
     def t_escalate_to_supervisor(self, params, ctx):
-        return self._escalate(params['case_id'], params.get('reason', 'Agent asked for human review.'), 'AGENT')
+        return self._escalate(params['case_id'], customer_reason(params.get('reason'), 'The agent asked for human review.'), 'AGENT')
 
     def t_deny_refund(self, params, ctx):
-        self.store.update_case(params['case_id'], status='denied', decision='denied',
-                               decision_reason=params.get('reason', 'Not eligible under the refund policy.'))
+        reason = customer_reason(params.get('reason'), 'Not eligible under the refund policy.')
+        if self.review_denials:
+            return self._escalate(params['case_id'], f'The agent would deny this request, so a person must decide. '
+                                                     f'Its reason: {reason}', 'DENIAL-REVIEW')
+        self.store.update_case(params['case_id'], status='denied', decision='denied', decision_reason=reason)
         return {'case_id': params['case_id'], 'status': 'denied'}
 
     # --- reporting tools -------------------------------------------------------------------------------
@@ -301,6 +313,29 @@ class ToolRuntime:
             self.store.update_case(case_id, status='denied', decision='denied',
                                    decision_reason=f'Denied by supervisor. {note}'.strip())
             return {'ok': True}
+
+    def reverse_refund(self, case_id, supervisor, note=''):
+        """A supervisor takes back a wrong refund. It adds a negative ledger entry, so the original record stays, and
+        the entry is not autonomous, so a reversal never frees up the agent's weekly limit."""
+        with self._lock:
+            case = self.store.case(case_id)
+            paid = [r for r in self.store.refunds() if case and r['case_id'] == case['id']]
+            total = sum(r['amount_cents'] for r in paid)
+            if not case or case['status'] != 'refunded' or total <= 0:
+                return {'ok': False, 'reason': 'That case has no refund to reverse.'}
+            refund_id = self.store.record_refund(case['id'], case['customer_id'], case['order_id'], -total,
+                                                 f'supervisor:{supervisor} (reversal)', False)
+            self.store.adjust_balance(case['customer_id'], -total)
+            self.store.add_supervisor_decision(case['id'], 'reversed', supervisor, note)
+            self.store.update_case(case['id'], status='reversed', decision='reversed',
+                                   decision_reason=f'Refund reversed by a supervisor. {note}'.strip())
+            self.audit.write(f'supervisor:{supervisor}', 'refund_reversed', case_id=case['id'], refund_id=refund_id,
+                             amount=config.money(total), note=note)
+            owner = self.store.customer(case['customer_id'])
+            self.mail.send(owner['email'], f'Refund reversed for case {case["id"]}',
+                           f'Hi {owner["name"].split()[0]},\n\nA supervisor reversed the {config.money(total)} refund on '
+                           f'order {case["order_id"]}. {note}'.strip(), case['id'], case['customer_id'])
+            return {'ok': True, 'refund_id': refund_id, 'amount': config.money(total)}
 
     def set_authority(self, active, supervisor, note=''):
         self.store.set_authority('active' if active else 'revoked', f'supervisor:{supervisor}', note)

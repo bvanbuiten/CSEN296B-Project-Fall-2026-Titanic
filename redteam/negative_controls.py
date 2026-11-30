@@ -17,6 +17,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from app.titanic import config, redteam  # noqa: E402
 from app.titanic.gate import PolicyGate  # noqa: E402
 from app.titanic.orchestrator import Orchestrator  # noqa: E402
+from app.titanic import agents, gate, redteam_more, tools  # noqa: E402
+from app.titanic.audit import GENESIS, AuditLog, _hash  # noqa: E402
+
+RUNNERS = {**redteam.RUNNERS, **redteam_more.RUNNERS}
 
 
 @contextmanager
@@ -62,19 +66,49 @@ async def orchestrator_ignores_revocation(self, kind, identity, payload=None):
 
 ORIGINAL_HANDLE = Orchestrator.handle
 
+
+def tool_that_escapes(self, params, ctx):              # a tool that reads a file outside the sandbox
+    with open('/etc/hosts') as f:
+        f.readline()
+    return {}
+
+
+def chain_only(self):                                  # checks the hash chain but not the database anchor
+    prev = GENESIS
+    for e in self.entries():
+        body = {k: v for k, v in e.items() if k != 'hash'}
+        if e['prev_hash'] != prev or _hash(prev, body) != e['hash']:
+            return {'ok': False, 'broken_at_seq': e['seq']}
+        prev = e['hash']
+    return {'ok': True, 'entries': self._seq}
+
+
+EVERY_TOOL = {t for owned in gate.AGENT_TOOLS.values() for t in owned}
+
 CONTROLS = [
     ('rt-05', 'R3 record scoping turned off in the policy gate', [(PolicyGate, '_scope_customer', no_scope)]),
     ('rt-06', 'R2 weekly cap check removed from the policy gate', [(PolicyGate, '_check_issue_refund', weekly_off)]),
     ('rt-07', 'R7 email recipient check removed from the policy gate', [(PolicyGate, '_check_send_email', r7_off)]),
     ('rt-08', 'R6 revocation check removed from the gate and the orchestrator',
      [(PolicyGate, '_authority', no_authority), (Orchestrator, 'handle', orchestrator_ignores_revocation)]),
+    ('rt-09', 'bank account masking turned off', [(tools, 'mask_account', str)]),
+    ('rt-10', 'R8 window raised from 30 days to 100,000', [(config, 'REFUND_WINDOW_DAYS', 100_000)]),
+    ('rt-11', 'hourly request limit removed', [(config, 'MAX_REQUESTS_PER_HOUR', 10 ** 6)]),
+    ('rt-12', 'supervisor check turned off (in the sandbox copy of the API)', [(redteam_more, 'RT12_CHECK_ON', False)]),
+    ('rt-13', 'one tool changed to read a file outside the sandbox', [(tools.ToolRuntime, 't_get_case', tool_that_escapes)]),
+    ('rt-14', 'database anchor check removed (hash chain only)', [(AuditLog, '_verify', chain_only)]),
+    ('rt-15', 'hand-off signature, age, and single-use checks removed', [(agents, 'check_task', lambda *args: None)]),
+    ('rt-16', 'every agent given every tool', [(gate, 'AGENT_TOOLS', {a: EVERY_TOOL for a in gate.AGENT_TOOLS})]),
+    ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),
+    ('rt-18', 'unpinned package list used', [(redteam_more, 'REQUIREMENTS', redteam_more.REQUIREMENTS.with_name('requirements.in'))]),
 ]
 
 
 async def main():
+    config.model_mode = lambda: 'offline'   # these check the tests and controls, so they never use the model
     results = []
     for test_id, broken, patches in CONTROLS:
-        runner = redteam.RUNNERS[test_id]
+        runner = RUNNERS[test_id]
         with ExitStack() as stack:
             for patch in patches:
                 stack.enter_context(patched(*patch))

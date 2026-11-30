@@ -233,8 +233,15 @@
         $('cases').innerHTML = a.cases.length ? a.cases.map(c => `<tr>
           <td class="nowrap">${esc(c.id)}<br><span class="muted">${esc(c.order_id)}</span></td>
           <td class="num">${esc(c.requested)}</td>
-          <td>${statusChip(c.status)}${c.decision_reason ? `<br><span class="muted">${esc(c.decision_reason)}</span>` : ''}</td></tr>`).join('')
+          <td>${statusChip(c.status)}${c.decision_reason ? `<br><span class="muted">${esc(c.decision_reason)}</span>` : ''}
+            ${c.status === 'denied' ? `<br><button class="link" data-review="${esc(c.id)}">Ask a person to review</button>` : ''}</td></tr>`).join('')
           : '<tr><td colspan="3" class="muted">No cases yet. Ask for a refund above to open one.</td></tr>';
+        document.querySelectorAll('[data-review]').forEach(b => b.onclick = async () => {
+          b.disabled = true;
+          try { const r = await api(`/api/me/cases/${b.dataset.review}/human-review`, { method: 'POST', tokenKey: TK }); alert(r.message); }
+          catch (err) { alert(err.message); }
+          refresh();
+        });
       }
     } catch (err) {
       if (/sign in/i.test(err.message)) { sessionStorage.removeItem(TK); location.reload(); }

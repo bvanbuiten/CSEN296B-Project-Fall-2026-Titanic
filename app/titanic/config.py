@@ -46,7 +46,23 @@ AI_EMAIL_FOOTER = ("This message was written by Titanic's AI assistant.")
 AI_LABEL = 'AI-generated'
 
 # --- People -------------------------------------------------------------------
-SUPERVISOR_PASSCODE = os.environ.get('TITANIC_SUPERVISOR_PASSCODE', 'titanic-supervisor')
+DEFAULT_PASSCODE = 'titanic-supervisor'               # local demo only; refused on a hosted site
+SUPERVISOR_PASSCODE = os.environ.get('TITANIC_SUPERVISOR_PASSCODE', DEFAULT_PASSCODE)
+HOSTED = bool(os.environ.get('RENDER') or os.environ.get('VERCEL'))
+
+
+def _named_supervisors(text):
+    """TITANIC_SUPERVISORS="Jordan Lee=passcode one;Alex Kim=passcode two" gives each supervisor their own sign-in."""
+    pairs = (item.split('=', 1) for item in (text or '').split(';') if '=' in item)
+    return {name.strip().lower(): (name.strip(), code.strip()) for name, code in pairs if name.strip() and code.strip()}
+
+
+SUPERVISORS = _named_supervisors(os.environ.get('TITANIC_SUPERVISORS'))   # when set, the shared passcode is off
+
+# --- Cost and oversight controls ----------------------------------------------
+MAX_REQUESTS_PER_HOUR = 30           # refund requests and support emails per customer (TH-12)
+# Send every agent denial to a person first (needed for the benefits use case, EU AI Act Art. 14 and 86).
+HUMAN_REVIEW_OF_DENIALS = os.environ.get('TITANIC_HUMAN_REVIEW_OF_DENIALS', '') == '1'
 
 # --- Model --------------------------------------------------------------------
 MODEL_ID = os.environ.get('TITANIC_MODEL', 'claude-haiku-5-5')

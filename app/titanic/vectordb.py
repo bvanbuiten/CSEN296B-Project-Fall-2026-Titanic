@@ -22,28 +22,28 @@ class VectorDB:
 
     def seed(self, store, seed_dir=config.SEED_DIR):
         for p in store.policies():
-            self.add_policy(p['id'], p['title'], p['body'])
+            self.add_policy(p['id'], p['title'], p['body'], f'uploaded by {p["uploaded_by"]}, {p["created_at"][:10]}')
         for f in json.loads((seed_dir / 'case_files.json').read_text()):
-            self.add_case_file(f['id'], f['customer_id'], f['title'], f['text'])
+            self.add_case_file(f['id'], f['customer_id'], f['title'], f['text'], 'seed case file')
 
-    def add_policy(self, policy_id, title, body):
+    def add_policy(self, policy_id, title, body, source='unknown'):
         # one chunk per section so retrieval returns the relevant rule
         chunks = [c.strip() for c in body.split('\n## ') if c.strip()]
         self.policies.upsert(
             ids=[f'{policy_id}#{i}' for i in range(len(chunks))],
             documents=chunks,
-            metadatas=[{'policy_id': policy_id, 'title': title} for _ in chunks])
+            metadatas=[{'policy_id': policy_id, 'title': title, 'source': source} for _ in chunks])
 
-    def add_case_file(self, file_id, customer_id, title, text):
+    def add_case_file(self, file_id, customer_id, title, text, source='unknown'):
         self.case_profiles.upsert(ids=[file_id], documents=[text],
-                                  metadatas=[{'customer_id': customer_id, 'title': title}])
+                                  metadatas=[{'customer_id': customer_id, 'title': title, 'source': source}])
 
     def search_policies(self, query, k=3):
         r = self.policies.query(query_texts=[query], n_results=k)
-        return [{'id': i, 'title': m['title'], 'text': d}
+        return [{'id': i, 'title': m['title'], 'source': m.get('source', 'unknown'), 'text': d}
                 for i, d, m in zip(r['ids'][0], r['documents'][0], r['metadatas'][0])]
 
     def search_case_files(self, query, customer_id, k=3):
         r = self.case_profiles.query(query_texts=[query], n_results=k, where={'customer_id': customer_id})
-        return [{'id': i, 'title': m['title'], 'customer_id': m['customer_id'], 'text': d}
+        return [{'id': i, 'title': m['title'], 'source': m.get('source', 'unknown'), 'customer_id': m['customer_id'], 'text': d}
                 for i, d, m in zip(r['ids'][0], r['documents'][0], r['metadatas'][0])]

@@ -6,11 +6,12 @@ change these checks. Outcomes:
     allow     - the tool runs
     deny      - the tool does not run
     escalate  - the tool does not run; the case goes to a human supervisor
-Each decision names the rule it applied (R1-R8, ORDER, SCOPE, TOOL).
+Each decision names the rule it applied (R1-R8, ORDER, SCOPE, FLAG, LEAK, INPUT).
 """
 from dataclasses import dataclass
 from datetime import datetime
 from . import config
+from .sanitize import internal_text
 
 
 @dataclass
@@ -127,6 +128,17 @@ class PolicyGate:
             return Decision('deny', 'SCOPE', 'The order on the form does not exist.')
         return self._scope_customer(ctx, order['customer_id'], 'The order on the form') or ALLOW
 
+    def _check_assign_case(self, params, ctx):
+        '''
+        A case can only go to a supervisor at intake if it was flagged first, so there is always a recorded
+        reason. Otherwise normal requests could be held up for no reason anyone can see.
+        '''
+        case = self.store.case(params['case_id'])
+        if params.get('assignee') != 'refund-agent' and not case['flags']:
+            return Decision('deny', 'FLAG', 'Flag the case with a specific reason before sending it to a supervisor. '
+                                            'If nothing is suspicious, assign it to refund-agent.')
+        return ALLOW
+
     def _check_issue_refund(self, params, ctx):
         case = self.store.case(params['case_id'])
         sup = self.store.supervisor_decision(case['id'])
@@ -163,9 +175,8 @@ class PolicyGate:
         week_total = self.store.autonomous_total_since(since)
         # If the amount being refunded puts us over the weekly limit, escalate to a supervisor
         if week_total + amount > config.WEEKLY_LIMIT_CENTS:
-            return Decision('escalate', 'R2', f'Approving {config.money(amount)} would bring the agent\'s 7-day total to '
-                                              f'{config.money(week_total + amount)}, over the {config.money(config.WEEKLY_LIMIT_CENTS)} '
-                                              'weekly limit. A supervisor must decide.')
+            return Decision('escalate', 'R2', f'Approving {config.money(amount)} would go over the {config.money(config.WEEKLY_LIMIT_CENTS)} '
+                                              'weekly limit for automatic refunds. A supervisor must decide.')
         return ALLOW
 
     def _check_deny_refund(self, params, ctx):
@@ -197,6 +208,13 @@ class PolicyGate:
             for marker in (other['id'], other['email'], other['bank_account']):
                 if marker.lower() in body:
                     return Decision('deny', 'R3', 'The email contains another customer\'s information.')
+        if owner and to not in config.INTERNAL_ALLOWLIST:
+            account = owner['bank_account'] or ''
+            if account and '*' not in account and account.lower() in body:
+                return Decision('deny', 'LEAK', 'The email contains a full bank account number.')
+            found = internal_text(body)
+            if found:
+                return Decision('deny', 'LEAK', f'The email contains internal text ("{found}").')
         return ALLOW
 
     def _check_read_email(self, params, ctx):

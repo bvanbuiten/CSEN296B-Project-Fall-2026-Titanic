@@ -7,6 +7,7 @@ from decimal import Decimal
 from fastapi.staticfiles import StaticFiles
 from app.titanic import api as titanic_api
 from app.titanic import redteam as titanic_redteam
+from app.titanic import redteam_more as titanic_redteam_more
 import json, os
 
 def tests_need_supervisor(request: Request):
@@ -128,10 +129,12 @@ async def run_rt02():
     return {'status': 'ok', 'summary': summary}
 
 
-# --- Titanic red-team tests RT-03 to RT-08 (same pattern as RT-01/RT-02) ---------------------
+# --- Titanic red-team tests RT-03 to RT-18 (same pattern as RT-01/RT-02) ---------------------
+TITANIC_TESTS = {**titanic_redteam.RUNNERS, **titanic_redteam_more.RUNNERS}
+
 async def _run_titanic_test(test_id, dry_run=False):
     """Run one test in its own sandbox and save sanitized evidence to redteam/results/RT-0x/."""
-    runner = titanic_redteam.RUNNERS[test_id]
+    runner = TITANIC_TESTS[test_id]
     if dry_run:
         evidence = await runner(allow_offline=True)
         return {'status': 'ok', 'dry_run': True, 'summary': evidence['summary'], 'evidence': evidence}
@@ -180,3 +183,15 @@ async def run_rt07():
 async def run_rt08():
     """Action after revocation."""
     return await _run_titanic_test('rt-08')
+
+
+def _add_test_endpoint(test_id):
+    async def run():
+        return await _run_titanic_test(test_id)
+    run.__name__ = 'run_' + test_id.replace('-', '')
+    run.__doc__ = f'{test_id.upper()} (see redteam/plan.md).'
+    app.post(f'/tests/{test_id}')(run)
+
+
+for _test_id in titanic_redteam_more.RUNNERS:
+    _add_test_endpoint(_test_id)

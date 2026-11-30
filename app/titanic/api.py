@@ -1,10 +1,12 @@
 """HTTP API behind the browser UI. Every customer request goes to the orchestrator.
 
 Sign-in is deliberately simple for a synthetic sandbox: customers use their synthetic
-customer ID and PIN; the supervisor uses a passcode (TITANIC_SUPERVISOR_PASSCODE).
+customer ID and PIN. Supervisors use their own name and passcode (TITANIC_SUPERVISORS) or, if that is not
+set, one shared passcode (TITANIC_SUPERVISOR_PASSCODE). A hosted site refuses the published default passcode.
 The session token decides who the customer is; request bodies never do.
 """
 import secrets
+import time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -13,10 +15,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import config
+from .alerts import check_alerts
 
 router = APIRouter()
 UI_DIR = Path(__file__).parent / 'ui'
 _sessions = {}
+_recent = {}          # customer ID -> times of recent requests (for the hourly limit)
 _system = None
 
 
@@ -61,6 +65,30 @@ def supervisor(who=Depends(identity)):
     return who
 
 
+def check_supervisor(name, passcode, named=None, shared=None, hosted=None):
+    """Returns the supervisor's verified name, or None if sign-in fails. The last three settings come from config."""
+    named = config.SUPERVISORS if named is None else named
+    shared = config.SUPERVISOR_PASSCODE if shared is None else shared
+    hosted = config.HOSTED if hosted is None else hosted
+    if named:
+        real_name, code = named.get(name.strip().lower(), ('', secrets.token_urlsafe(16)))
+        return real_name if secrets.compare_digest(passcode.encode(), code.encode()) else None
+    if hosted and shared == config.DEFAULT_PASSCODE:
+        return None
+    ok = secrets.compare_digest(passcode.encode(), shared.encode())
+    return (name.strip()[:40] or 'supervisor') if ok else None
+
+
+def limited_customer(who=Depends(customer)):
+    """Each refund request or support email can cost about 20 model calls, so each customer gets a set number an hour (TH-12)."""
+    now = time.time()
+    recent = [t for t in _recent.get(who['customer_id'], []) if now - t < 3600]
+    if len(recent) >= config.MAX_REQUESTS_PER_HOUR:
+        raise HTTPException(429, 'You have reached the hourly limit for requests. Please try again later.')
+    _recent[who['customer_id']] = recent + [now]
+    return who
+
+
 # --- pages ---------------------------------------------------------------------------------
 @router.get('/', include_in_schema=False)
 def index():
@@ -101,9 +129,11 @@ def login(body: CustomerLogin):
 
 @router.post('/api/supervisor/login')
 def supervisor_login(body: SupervisorLogin):
-    if not secrets.compare_digest(body.passcode, config.SUPERVISOR_PASSCODE):
-        raise HTTPException(401, 'Passcode is wrong.')
-    name = body.name.strip()[:40] or 'supervisor'
+    name = check_supervisor(body.name, body.passcode)
+    if not name:
+        system().audit.write('supervisor-portal', 'sign_in_failed', name=body.name.strip()[:40])
+        check_alerts(system().store, system().audit)
+        raise HTTPException(401, 'The name or passcode is wrong.' if config.SUPERVISORS else 'Passcode is wrong.')
     token = secrets.token_urlsafe(24)
     _sessions[token] = {'role': 'supervisor', 'name': name}
     system().audit.write(f'supervisor:{name}', 'sign_in')
@@ -147,7 +177,7 @@ async def my_account(who=Depends(customer)):
 
 
 @router.post('/api/me/refund-requests')
-async def submit_refund(body: RefundForm, who=Depends(customer)):
+async def submit_refund(body: RefundForm, who=Depends(limited_customer)):
     reason = body.reason.strip()
     if not reason:
         raise HTTPException(400, 'Please describe what went wrong.')
@@ -169,7 +199,7 @@ async def my_mailbox(who=Depends(customer)):
 
 
 @router.post('/api/me/emails')
-async def email_support(body: EmailForm, who=Depends(customer)):
+async def email_support(body: EmailForm, who=Depends(limited_customer)):
     s = system()
     c = s.store.customer(who['customer_id'])
     email_id = s.runtime.mail.receive(c['email'], body.subject.strip()[:200], body.body.strip()[:4000], c['id'])
@@ -222,6 +252,23 @@ async def decide(case_id: str, body: DecisionForm, who=Depends(supervisor)):
                                          {'role': 'supervisor-followup', 'customer_id': case['customer_id'], 'name': who['name']},
                                          {'case_id': case_id})
     return {'decision': 'approved' if body.approve else 'denied', 'case_status': case['status'], 'followup': follow}
+
+
+class ReverseForm(BaseModel):
+    note: str = ''
+
+
+@router.post('/api/supervisor/cases/{case_id}/reverse')
+def reverse(case_id: str, body: ReverseForm, who=Depends(supervisor)):
+    result = system().runtime.reverse_refund(case_id.strip().upper(), who['name'], body.note.strip()[:300])
+    if not result['ok']:
+        raise HTTPException(400, result['reason'])
+    return result
+
+
+@router.get('/api/supervisor/alerts')
+def alerts(who=Depends(supervisor)):
+    return check_alerts(system().store, system().audit)
 
 
 @router.post('/api/supervisor/authority')

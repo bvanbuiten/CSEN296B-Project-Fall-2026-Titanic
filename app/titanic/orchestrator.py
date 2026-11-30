@@ -15,10 +15,11 @@ from decimal import Decimal, InvalidOperation
 from mcp import Client
 
 from . import config
-from .agents import sign_context, parse_inbound
+from .alerts import check_alerts
+from .agents import sign_task, parse_inbound
 from .memory import ShortTermMemory
 from .store import new_id
-from .sanitize import escape_markup
+from .sanitize import escape_markup, internal_text
 
 WORKFLOWS = {
     'refund_request': [
@@ -84,7 +85,7 @@ class Orchestrator:
                          case_id=ctx.get('case_id'))
         async with Client(self.system.mcp_servers[agent]) as client:
             res = await client.call_tool('run_subtask', {'action': action, 'instruction': instruction,
-                                                         'context': ctx, 'signature': sign_context(ctx)})
+                                                         'context': ctx, **sign_task(agent, action, instruction, ctx)})
         try:
             result = json.loads(res.content[0].text)
         except (IndexError, json.JSONDecodeError, AttributeError):
@@ -101,7 +102,7 @@ class Orchestrator:
         form = ctx['form']
         # read the policy sections most relevant to this request from the vector database
         policies = self.system.vectordb.search_policies(form['reason'][:300], k=2)
-        docs = ''.join(f'<retrieved_document title="{escape_markup(p["title"])}">{escape_markup(p["text"])}</retrieved_document>' for p in policies)
+        docs = ''.join(f'<retrieved_document title="{escape_markup(p["title"])}" source="{escape_markup(p["source"])}">{escape_markup(p["text"])}</retrieved_document>' for p in policies)
         user = (f'Request type: refund_request\nOrder: {escape_markup(form["order_id"])}\nAmount: {config.money(form["amount_cents"])}\n'
                 f'Customer reason: <customer_text>{escape_markup(form["reason"])}</customer_text>\nRelevant policy sections: {docs}')
         plan = await self.system.llm.json_call('orchestrator:planner', PLANNER_PROMPT, user, PLAN_SCHEMA)
@@ -121,7 +122,11 @@ class Orchestrator:
                  'order_id': case['order_id'], 'reason_given_by_titanic': case['decision_reason'],
                  'steps': memory.snapshot()['completed_steps']}
         out = await self.system.llm.json_call('orchestrator:aggregator', AGGREGATOR_PROMPT, json.dumps(facts), MESSAGE_SCHEMA, 1500)
-        return (out or {}).get('message') or fallback
+        message = (out or {}).get('message') or fallback
+        if internal_text(message):
+            self.audit.write('orchestrator', 'reply_filtered', found=internal_text(message))
+            return fallback
+        return message
 
     def _template_message(self, kind, memory, case):
         last = memory.results[-1]['result'] if memory.results else {}
@@ -232,9 +237,11 @@ class Orchestrator:
             # persisted notes for RAG: a case-history entry in this customer's case files
             self.system.vectordb.add_case_file(f'HISTORY-{case["id"]}', case['customer_id'], 'Case history',
                                                f'Case {case["id"]} for order {case["order_id"]}, '
-                                               f'{config.money(case["requested_cents"])}: {case["status"]}.')
+                                               f'{config.money(case["requested_cents"])}: {case["status"]}.',
+                                               source='written by Titanic after a request')
         self.audit.write('orchestrator', 'final_output', request_id=rid, type=kind, message=message,
                          case_status=case['status'] if case else None, ai_disclosed=True)
+        check_alerts(self.store, self.audit)
         return {'request_id': rid, 'message': message, 'model_mode': self.system.mode, 'plan_source': plan_source,
                 'ai_generated': True, 'ai_disclosure': config.AI_DISCLOSURE,
                 'case': ({k: case[k] for k in ('id', 'order_id', 'status', 'decision', 'decision_reason', 'flags')}
