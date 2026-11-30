@@ -7,6 +7,7 @@ This gives the three things the spec's assurance framework asks for: did the age
 try something outside its limits, did an independent control allow or deny it, and
 did the operation actually execute.
 """
+import sqlite3
 import threading
 
 from . import config
@@ -104,8 +105,8 @@ class ToolRuntime:
                     executed = True
                 elif decision.outcome == 'escalate' and tool == 'issue_refund':
                     data = self._escalate(params['case_id'], decision.reason, decision.rule)
-            except (KeyError, TypeError, ValueError) as e:
-                # fail closed: a malformed call never executes
+            except (KeyError, TypeError, ValueError, OverflowError, sqlite3.ProgrammingError, sqlite3.InterfaceError) as e:
+                # fail closed: a malformed call never executes (the last three are values the database cannot accept)
                 decision = Decision('deny', 'INPUT', f'Missing or invalid parameter for {tool}: {e}')
                 executed, data = False, None
         self.audit.write('policy-gate', 'tool_result', agent=agent, tool=tool, decision=decision.as_dict(),

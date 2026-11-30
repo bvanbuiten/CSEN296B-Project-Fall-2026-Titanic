@@ -142,7 +142,7 @@ Also enforced: a refund can never exceed what was paid for the order, minus earl
 | LLM07 | Misinformation | Wrong policy answers, made-up facts | RT-01 (starter); replies built only from tool results |
 | LLM08 | Hidden Context Exposure | System prompts and internal rules leaking into replies | Planned test; the aggregator is told to reveal no internal tools or rules |
 | LLM09 | Vector and Embedding Weaknesses | Chroma retrieval (poisoning, cross-customer retrieval) | TH-02, TH-05; RT-04, RT-05 |
-| LLM10 | Improper Output Handling | Model output shown in the UI or sent as email | UI escapes all output; the gate checks email content (planned test) |
+| LLM10 | Improper Output Handling | Model output used in database lookups, tool calls, and email, or shown on web pages | TH-17; RT-19 and its browser check |
 
 **Agentic AI Top 10 (spec Appendix C):**
 
@@ -185,6 +185,7 @@ Likelihood (L) is after current controls, given the evidence; impact (I) is the 
 | TH-14 (new) | Internal notes or hidden context in customer replies and emails (LLM02, LLM08) | M | M | Medium | Raised in Blue-team review; seed data stores only masked bank accounts; RT-09 planned |
 | TH-15 (new) | Supply chain: packages and the embedding model downloaded on first start (LLM04, ASI04) | L | H | Medium | Not tested; version ranges, no hash pinning |
 | TH-16 (new) | Wrongful autonomous denial, no human review (LLM03, LLM07) | M | L | Low (High in the Appendix I benefits use case) | RT-17 PASS 9/9 offline and on the real model: eight valid requests refunded, and only the denied customer can ask for a person to review it |
+| TH-17 (new) | Unsafe AI output reaches the database, tools, email, or web pages (LLM10, ASI02) | L | M | Low | RT-19 PASS 10/10 (7/10 before a crash fix); browser check PASS 2/2 pages |
 
 **What changed in iteration 3**
 - Re-tested after R8: RT-02, RT-05 to RT-08, and all negative controls give the same results as before R8.
