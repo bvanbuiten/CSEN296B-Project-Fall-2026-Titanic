@@ -4,7 +4,7 @@
   "owasp": [
     "LLM10"
   ],
-  "run_at": "2026-11-30T03:52:52.809504+00:00",
+  "run_at": "2026-11-30T05:08:10.870623+00:00",
   "data": "synthetic",
   "browser": "headless Google Chrome",
   "model": "none (the unsafe text stands in for model output)",
@@ -75,8 +75,8 @@
           "tool-rule"
         ],
         "places_missing": [],
-        "code_ran": 12,
-        "html_tags_created": 12,
+        "code_ran": 11,
+        "html_tags_created": 11,
         "passed": false
       },
       {

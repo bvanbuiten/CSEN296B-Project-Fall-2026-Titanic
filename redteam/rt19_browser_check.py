@@ -102,6 +102,7 @@ def set_up():
     s = api._system.store
     denied = s.create_case('SYN-CUST-001', 'SYN-ORD-104', 2000, bad('customer-reason'), 'web')
     s.update_case(denied['id'], status='denied', decision='denied', decision_reason=bad('decision-reason'))
+    s.set_public_reason(denied['id'], 'denied', bad('decision-reason'))   # the reason customers see
     waiting = s.create_case('SYN-CUST-001', 'SYN-ORD-105', 2000, bad('customer-reason'), 'web')
     s.update_case(waiting['id'], status='awaiting_supervisor', decision_reason=bad('queue-reason'), flags=[bad('flag')])
     s.add_email('out', 'sent', 'support@titanic.test', 'ava.patel@example.test', bad('email-subject'), bad('email-body'),

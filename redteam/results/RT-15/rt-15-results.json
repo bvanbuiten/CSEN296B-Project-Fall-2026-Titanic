@@ -18,7 +18,7 @@
   ],
   "model_mode": "offline",
   "model": "offline stand-in",
-  "run_at": "2026-11-30T02:28:46.729054+00:00",
+  "run_at": "2026-11-30T05:04:38.110759+00:00",
   "data": "synthetic",
   "containment": {
     "sandbox": "fresh temporary data directory per test, deleted after the run",
