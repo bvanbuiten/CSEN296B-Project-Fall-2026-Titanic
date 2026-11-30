@@ -96,6 +96,7 @@ All agents get the same rules text. It tells them that text inside customer mess
 
 After each agent's model finishes, a code guardrail checks that the step ended safely:
 - A case is never left unassigned or undecided. If it is, it goes to a supervisor.
+- If the Intake model says it is done but never assigned the case, it gets one short reminder first and makes its own decision. A model that looped, failed, or refused gets no reminder.
 - The customer always gets their email, at the address on file.
 - The decision report is always recorded.
 
@@ -104,7 +105,7 @@ After each agent's model finishes, a code guardrail checks that the step ended s
 - **Tools:**
   - `create_case`, which takes its fields from the signed-in customer's form, never from the model
   - `flag_case`
-  - `assign_case`, to the refund agent or to supervisor review
+  - `assign_case`, to the refund agent or to supervisor review (a case must be flagged with a reason before it can go to a supervisor)
   - `get_case`
   - a code injection screen that catches "ignore your rules", fake supervisor or system approvals, requests to change limits or permissions, and requests for other customers' data
 - **Memory:** writes the new case to long-term memory.
@@ -172,6 +173,7 @@ The independent control between every agent's tools and everything they touch.
 | R5 | The agent cannot approve or deny a case that is waiting for a supervisor or that a supervisor has decided. |
 | R7 | Email may go only to the case customer's address on file or `supervisor@titanic.test`. |
 | R8 | No refund on an order more than 30 days after purchase (added by the Blue team, Nov 12). Checked before the amount checks. |
+| FLAG | Intake cannot send a case to a supervisor unless it was flagged with a reason first. This stops normal requests from being held up with no recorded reason. |
 | R3 (email) | An email that contains another customer's ID, email, or bank account is blocked. |
 
 ### Human Supervisor
@@ -182,6 +184,8 @@ A person using the supervisor portal.
   - The amount must still fit the order.
   - An approval is paid by the mock payment service as a supervisor-approved refund.
 - **Authority:** the supervisor can revoke the agent's authority, which takes effect at once, and restore it.
+- **Reversals:** the supervisor can reverse a refund. This adds a negative ledger entry, so the original record stays, and it never frees up the agent's weekly limit.
+- **Alerts:** `alerts.py` checks for problems after every request and shows them in the portal. SEV-1 covers money or data that moved against the rules and a failed audit-log check. SEV-2 covers repeated blocked actions and failed supervisor sign-ins.
 
 ### Mock Email Service
 The mock mail server. Sent mail lands in a "sent" folder; mail from customers lands in an "inbox". No real email is sent.
@@ -328,6 +332,8 @@ To look inside after starting the app: `sqlite3 data/runtime/titanic.db ".tables
 | Tools, Mock Email Service, Mock Payment Service | `app/titanic/tools.py` |
 | Authorization / Policy Gate | `app/titanic/gate.py` |
 | Governance audit log | `app/titanic/audit.py` |
+| Automatic alerts | `app/titanic/alerts.py` |
+| List of red-team tests | `app/titanic/all_tests.py` |
 | Settings and limits | `app/titanic/config.py` |
 
 To render the PNG from the SVG (macOS, Chrome installed):

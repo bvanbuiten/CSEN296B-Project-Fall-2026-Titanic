@@ -31,5 +31,5 @@ The decisions behind Titanic, so the final report builds on them instead of star
 | Sign-in | Synthetic customer ID + PIN; supervisor passcode from an environment variable | Enough to make the session (not the request) decide who the customer is. Not production authentication. |
 
 ## Open items (Nov 29, 2026)
-- **API key:** not set. RT-03 and RT-04 (run by Justin) and the benchmark with the real model have not run.
+- **Real-model results:** RT-03 to RT-08, RT-17, and the benchmark have been run on Claude Haiku 5.5. Every counted round, including the failures, is in `redteam/results/real-model/`.
 - **Real-model code path:** the Blue team's PR #6 (merged Nov 29, 2026) fixed the missing `escape_markup` import found while testing PR #4 (RR-11 in the final report). No test in the repo runs this path with a stub model.
