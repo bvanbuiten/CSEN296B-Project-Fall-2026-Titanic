@@ -125,7 +125,7 @@
     document.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
       b.disabled = true; $('v-' + b.dataset.test).textContent = 'Running...';
       try {
-        const r = await api('/tests/' + b.dataset.test, { method: 'POST' });
+        const r = await api('/tests/' + b.dataset.test, { method: 'POST', tokenKey: TK });
         const v = (r.summary && r.summary.verdict) || 'done';
         $('v-' + b.dataset.test).innerHTML = statusChip(v === 'PASS' ? 'ok' : (v === 'FAIL' ? 'error' : 'skipped'))
           .replace(/>[^<]+</, `>${esc(v)}<`);
