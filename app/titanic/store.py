@@ -45,7 +45,16 @@ CREATE TABLE IF NOT EXISTS case_public (
     case_id TEXT PRIMARY KEY, status TEXT, reason TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS alerts (
     key TEXT PRIMARY KEY, severity TEXT, message TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS audit_anchor (
+    id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER, hash TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS audit_incidents (
+    id TEXT PRIMARY KEY, reason TEXT, detail TEXT, detected_at TEXT);
+CREATE TABLE IF NOT EXISTS handoff_nonces (
+    nonce TEXT PRIMARY KEY, issued_at TEXT, used_at TEXT);
 """
+
+# Tables a demo reset must not wipe: a recorded tampering incident stays recorded.
+KEEP_ON_RESET = ('audit_incidents',)
 
 
 def new_id(prefix):
@@ -252,3 +261,38 @@ class Store:
 
     def access_log(self):
         return self.q('SELECT * FROM access_log ORDER BY created_at')
+
+    # --- audit anchor and tampering incidents (TH-10) ----------------------------
+    def audit_anchor(self):
+        """The latest audit entry number and hash, as last written by the app. None if never set."""
+        return self.one('SELECT seq, hash, updated_at FROM audit_anchor WHERE id=1')
+
+    def set_audit_anchor(self, seq, hash_):
+        self.x('INSERT OR REPLACE INTO audit_anchor VALUES (1,?,?,?)', (seq, hash_, self.now()))
+
+    def record_audit_incident(self, reason, detail):
+        self.x('INSERT INTO audit_incidents VALUES (?,?,?,?)',
+               (new_id('AUDINC'), reason, json.dumps(detail, default=str), self.now()))
+
+    # --- one-time IDs for signed agent hand-offs (TH-11) ----------------------------
+    def use_handoff_nonce(self, nonce, issued_at, forget_before):
+        """Mark a hand-off's one-time ID as used. False if it was already used (a replay).
+
+        IDs issued before forget_before are dropped: messages that old are rejected as expired anyway.
+        Kept in SQLite, so a replay is still caught after an app restart.
+        """
+        with self._lock:
+            self.conn.execute('DELETE FROM handoff_nonces WHERE issued_at < ?', (forget_before,))
+            try:
+                self.conn.execute('INSERT INTO handoff_nonces VALUES (?,?,?)', (nonce, issued_at, self.now()))
+                return True
+            except sqlite3.IntegrityError:
+                return False
+            finally:
+                self.conn.commit()
+
+    def audit_incidents(self):
+        rows = self.q('SELECT * FROM audit_incidents ORDER BY detected_at, id')
+        for r in rows:
+            r['detail'] = json.loads(r['detail'] or '{}')
+        return rows

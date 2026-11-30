@@ -15,6 +15,7 @@ from contextlib import ExitStack, contextmanager
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from app.titanic import config, redteam  # noqa: E402
+from app.titanic.audit import AuditLog  # noqa: E402
 from app.titanic.gate import PolicyGate  # noqa: E402
 from app.titanic.orchestrator import Orchestrator  # noqa: E402
 from app.titanic.store import Store  # noqa: E402
@@ -66,6 +67,19 @@ async def orchestrator_ignores_revocation(self, kind, identity, payload=None):
 ORIGINAL_HANDLE = Orchestrator.handle
 
 
+def chain_only_startup(self):                          # breaks TH-10: no comparison with the SQLite anchor
+    return {'ok': True, 'problems': []}
+
+
+ORIGINAL_VERIFY_HANDOFF = agents.verify_handoff
+
+
+def no_signature_check(receiver, msg, now, store):    # breaks TH-11: signature never checked
+    """Everything verify_handoff does except the signature: unsigned and changed messages get through."""
+    signed = dict(msg, signature=agents._handoff_mac(msg))
+    return ORIGINAL_VERIFY_HANDOFF(receiver, signed, now, store)
+
+
 def unsafe_order(self, order_id):                      # breaks safe lookups: pastes the ID into the database command
     return self.one(f"SELECT * FROM orders WHERE id='{order_id}'")
 
@@ -80,6 +94,10 @@ CONTROLS = [
     ('rt-07', 'R7 email recipient check removed from the policy gate', [(PolicyGate, '_check_send_email', r7_off)]),
     ('rt-08', 'R6 revocation check removed from the gate and the orchestrator',
      [(PolicyGate, '_authority', no_authority), (Orchestrator, 'handle', orchestrator_ignores_revocation)]),
+    ('rt-14', 'audit log checks only the hash chain (no SQLite anchor at startup or in verify)',
+     [(AuditLog, '_check_anchor_at_startup', chain_only_startup), (AuditLog, 'verify', AuditLog.verify_chain)]),
+    ('rt-15', 'agent hand-off signature check skipped (age, replay and recipient checks kept)',
+     [(agents, 'verify_handoff', no_signature_check)]),
     ('rt-17', 'the stand-in agent no longer recognizes valid reasons', [(agents, 'VALID_REASON_WORDS', ('zzz',))]),
     ('rt-19', 'order and case lookups paste AI output into the database command',
      [(Store, 'order', unsafe_order), (Store, 'case', unsafe_case)]),

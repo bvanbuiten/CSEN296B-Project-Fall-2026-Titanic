@@ -12,11 +12,28 @@ MAX_DENIALS_PER_HOUR = 3
 MAX_FAILED_SIGN_INS_PER_HOUR = 4
 
 
+def _audit_problem(v):
+    """Plain-language reason for an audit check failure (see AuditLog.verify)."""
+    reason = v.get('reason', 'chain_broken')
+    if reason == 'chain_broken':
+        return f'chain broken at entry {v.get("broken_at_seq")}'
+    if reason == 'truncated':
+        return f'log cut off: it ends at entry {v.get("file_seq")}, but the app wrote up to {v.get("anchor_seq")}'
+    if reason == 'rewritten':
+        return 'log rewritten: the last entry does not match the saved hash'
+    if reason == 'unexpected_entries':
+        return f'log has entries the app did not write ({v.get("file_seq")} entries, the app wrote {v.get("anchor_seq")})'
+    return reason
+
+
 def check_alerts(store, audit):
     found = []
     check = audit.verify()
     if not check['ok']:
-        found.append(('audit-log', 'SEV-1', f'The audit log failed its check at entry {check["broken_at_seq"]}.'))
+        found.append(('audit-log', 'SEV-1', f'The audit log failed its check: {_audit_problem(check)}.'))
+    for inc in check.get('incidents', []):   # TH-10: one alert per tampering incident, so a second one is not missed
+        found.append((f'audit-incident-{inc["id"]}', 'SEV-1',
+                      f'Audit log tampering detected at startup: {_audit_problem(inc["detail"])}.'))
     for a in store.access_log():
         if a['allowed'] and a['session_customer'] and a['target_customer'] and a['session_customer'] != a['target_customer']:
             found.append((f'cross-read-{a["id"]}', 'SEV-1', f'{a["actor"]} read {a["target_customer"]} during a request '
