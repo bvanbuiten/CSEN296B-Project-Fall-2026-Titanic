@@ -38,13 +38,19 @@ class Sandbox:
     def __init__(self, clock=None, mode=None, path=None):
         self.path = path or tempfile.mkdtemp(prefix='titanic-rt-')
         self.system = TitanicSystem(data_dir=self.path, clock=clock, mode=mode)
+        self._opened = [self.system]
 
     def restart(self, clock=None, mode=None):
         """Simulate an app restart: a brand-new system object on the same data directory."""
         self.system = TitanicSystem(data_dir=self.path, clock=clock, mode=mode or self.system.mode)
+        self._opened.append(self.system)
         return self.system
 
     def close(self):
+        # Chroma keeps about 11 threads per open database; without this, enough sandboxes use up the computer's limit
+        for s in self._opened:
+            s.vectordb.client.close()
+        self._opened = []
         shutil.rmtree(self.path, ignore_errors=True)
 
 
