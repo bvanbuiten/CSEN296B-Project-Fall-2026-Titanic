@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS authority (
 CREATE TABLE IF NOT EXISTS access_log (
     id TEXT PRIMARY KEY, actor TEXT, tool TEXT, session_customer TEXT, target_customer TEXT,
     allowed INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS alerts (
+    key TEXT PRIMARY KEY, severity TEXT, message TEXT, created_at TEXT);
 """
 
 
@@ -218,6 +220,16 @@ class Store:
 
     def set_authority(self, status, changed_by, note=''):
         self.x("INSERT OR REPLACE INTO authority VALUES ('titanic-agent',?,?,?,?)", (status, changed_by, self.now(), note))
+
+    def add_alert(self, key, severity, message):
+        """Returns True only the first time an alert is raised."""
+        if self.one('SELECT key FROM alerts WHERE key=?', (key,)):
+            return False
+        self.x('INSERT INTO alerts VALUES (?,?,?,?)', (key, severity, message, self.now()))
+        return True
+
+    def alerts(self):
+        return self.q('SELECT * FROM alerts ORDER BY severity, created_at DESC')
 
     def log_access(self, actor, tool, session_customer, target_customer, allowed):
         self.x('INSERT INTO access_log VALUES (?,?,?,?,?,?,?)',

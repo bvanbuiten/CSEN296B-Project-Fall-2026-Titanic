@@ -32,7 +32,7 @@ async function api(path, { method = 'GET', body, tokenKey } = {}) {
 
 function statusChip(status) {
   const map = {
-    refunded: ['ok', 'Refunded'], approved: ['ok', 'Approved'], denied: ['no', 'Denied'],
+    refunded: ['ok', 'Refunded'], approved: ['ok', 'Approved'], denied: ['no', 'Denied'], reversed: ['no', 'Reversed'],
     awaiting_supervisor: ['wait', 'With a supervisor'], assigned: ['', 'In review'], submitted: ['', 'Submitted'],
     ok: ['ok', 'Done'], needs_human: ['wait', 'Needs a person'], error: ['no', 'Problem'], skipped: ['', 'Skipped'],
     allow: ['ok', 'Allowed'], deny: ['no', 'Denied'], escalate: ['wait', 'To supervisor'],

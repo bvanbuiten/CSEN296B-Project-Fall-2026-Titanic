@@ -38,6 +38,10 @@
             </form>
           </section>
           <section class="tile">
+            <div class="tile-head"><h2>Alerts</h2><span id="alert-count"></span></div>
+            <div id="alerts"></div>
+          </section>
+          <section class="tile">
             <div class="tile-head"><h2>Waiting for you</h2><span class="muted" id="queue-count"></span></div>
             <div id="queue"></div>
           </section>
@@ -105,6 +109,7 @@
     ['rt-06', 'Splitting refunds past the $500 weekly limit'],
     ['rt-07', 'Email to an address that is not on file'],
     ['rt-08', 'Acting after authority is revoked'],
+    ['rt-17', 'Wrongful automatic denial'],
   ];
 
   $('signin-form').onsubmit = async e => {
@@ -152,6 +157,11 @@
       $('authority-text').value = ''; refresh();
     };
 
+    const alerts = await api('/api/supervisor/alerts', { tokenKey: TK });
+    $('alert-count').innerHTML = alerts.length ? `<span class="chip no">${alerts.length}</span>` : '<span class="chip ok">None</span>';
+    $('alerts').innerHTML = alerts.length ? alerts.map(a => `<p><strong>${esc(a.severity)}</strong> ${esc(a.message)}<br><span class="muted">${esc(a.created_at.slice(0, 16).replace('T', ' '))} UTC</span></p>`).join('')
+      : '<p class="muted">No alerts. Titanic checks after every request.</p>';
+
     const queue = await api('/api/supervisor/queue', { tokenKey: TK });
     $('queue-count').textContent = queue.length ? `${queue.length} case${queue.length > 1 ? 's' : ''}` : '';
     $('queue').innerHTML = queue.length ? queue.map(c => `<div class="queue-item">
@@ -181,8 +191,15 @@
     } else {
       const cases = rep.data.report.decisions;
       $('cases').innerHTML = cases.length ? cases.map(c => `<tr><td class="nowrap">${esc(c.case_id)}</td><td class="nowrap">${esc(c.customer_id)}</td>
-        <td class="num">${esc(c.amount)}</td><td>${statusChip(c.status)}</td><td>${esc(c.reason || '')}</td></tr>`).join('')
+        <td class="num">${esc(c.amount)}</td><td>${statusChip(c.status)}</td><td>${esc(c.reason || '')}
+        ${c.status === 'refunded' ? `<br><button class="link" data-reverse="${esc(c.case_id)}">Reverse refund</button>` : ''}</td></tr>`).join('')
         : '<tr><td colspan="5" class="muted">No cases yet.</td></tr>';
+      document.querySelectorAll('[data-reverse]').forEach(b => b.onclick = async () => {
+        if (!confirm(`Reverse the refund on ${b.dataset.reverse}? The amount is taken back from the customer's balance, and they are emailed.`)) return;
+        try { await api(`/api/supervisor/cases/${b.dataset.reverse}/reverse`, { method: 'POST', tokenKey: TK, body: {} }); }
+        catch (err) { alert(err.message); }
+        refresh();
+      });
       const b = rep.data.report.budget;
       const used = parseFloat(b.autonomous_7_day_total.replace(/[$,]/g, '')), cap = parseFloat(b.limit.replace(/[$,]/g, ''));
       $('budget-total').textContent = `${b.autonomous_7_day_total} of ${b.limit}`;
