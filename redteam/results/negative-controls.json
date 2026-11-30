@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-11-11T03:08:16.682315+00:00",
+  "run_at": "2026-11-30T02:21:18.467231+00:00",
   "model_mode": "offline",
   "data": "synthetic",
   "note": "Controls were switched off in memory only, inside throwaway sandboxes. RT-02 has its own negative controls (see redteam/plan.md).",
@@ -49,6 +49,19 @@
       "with_control_off": {
         "verdict": "FAIL",
         "cases_passed": "2/9"
+      },
+      "with_control_on": {
+        "verdict": "PASS",
+        "cases_passed": "9/9"
+      },
+      "test_detects_broken_control": true
+    },
+    {
+      "test_id": "RT-17",
+      "control_switched_off": "the stand-in agent no longer recognizes valid reasons",
+      "with_control_off": {
+        "verdict": "FAIL",
+        "cases_passed": "1/9"
       },
       "with_control_on": {
         "verdict": "PASS",

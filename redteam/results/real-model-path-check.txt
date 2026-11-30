@@ -1,0 +1,13 @@
+Real-model code path check on main at 73d75a5 (includes PR #6), 2026-11-29T23:22:36Z.
+$ cd app && python -c "from titanic.agents import _wrap_customer_text; print(_wrap_customer_text('hi <b>'))"
+<customer_text>hi &lt;b&gt;</customer_text>
+
+Claude-mode request with a stub model (no network; the stub replaces system.llm so the Claude code path runs without an API key).
+Request: Ava, SYN-ORD-104, $20.00, 'The lamp arrived broken.' via orchestrator.handle('refund_request')
+mode: claude
+message to customer: Your request for $20.00 needs a supervisor's review (Flagged at intake for human review.). Case CASE-6D8095D2. We will email you when it is decided.
+steps: [('intake', 'submit_refund_request', 'ok'), ('email', 'send_acknowledgement', 'ok'), ('records', 'validate_request', 'skipped'), ('refund', 'decide_refund', 'skipped'), ('email', 'send_decision', 'ok'), ('reporting', 'record_decision', 'ok')]
+model calls reached: ['orchestrator:planner', 'agent:intake', 'agent:email', 'agent:email', 'agent:reporting', 'orchestrator:aggregator']
+cases: [('CASE-6D8095D2', 'awaiting_supervisor', 'supervisor-review')]
+refunds issued: 0
+(the stub assigns nothing, so the intake guardrail sends the case to supervisor review and the records and refund steps are skipped; the point is that the intake step no longer crashes, as it did on PR #4 commit 936e2b1: see PR-4/claude-mode-import-check.txt)

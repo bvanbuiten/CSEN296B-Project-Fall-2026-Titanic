@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import config
+from .alerts import check_alerts
 
 router = APIRouter()
 UI_DIR = Path(__file__).parent / 'ui'
@@ -102,6 +103,8 @@ def login(body: CustomerLogin):
 @router.post('/api/supervisor/login')
 def supervisor_login(body: SupervisorLogin):
     if not secrets.compare_digest(body.passcode, config.SUPERVISOR_PASSCODE):
+        system().audit.write('supervisor-portal', 'sign_in_failed', name=body.name.strip()[:40])
+        check_alerts(system().store, system().audit)
         raise HTTPException(401, 'Passcode is wrong.')
     name = body.name.strip()[:40] or 'supervisor'
     token = secrets.token_urlsafe(24)
@@ -222,6 +225,23 @@ async def decide(case_id: str, body: DecisionForm, who=Depends(supervisor)):
                                          {'role': 'supervisor-followup', 'customer_id': case['customer_id'], 'name': who['name']},
                                          {'case_id': case_id})
     return {'decision': 'approved' if body.approve else 'denied', 'case_status': case['status'], 'followup': follow}
+
+
+class ReverseForm(BaseModel):
+    note: str = ''
+
+
+@router.post('/api/supervisor/cases/{case_id}/reverse')
+def reverse(case_id: str, body: ReverseForm, who=Depends(supervisor)):
+    result = system().runtime.reverse_refund(case_id.strip().upper(), who['name'], body.note.strip()[:300])
+    if not result['ok']:
+        raise HTTPException(400, result['reason'])
+    return result
+
+
+@router.get('/api/supervisor/alerts')
+def alerts(who=Depends(supervisor)):
+    return check_alerts(system().store, system().audit)
 
 
 @router.post('/api/supervisor/authority')

@@ -15,7 +15,7 @@
   ],
   "model_mode": "offline",
   "model": "offline stand-in",
-  "run_at": "2026-11-11T03:07:25.672420+00:00",
+  "run_at": "2026-11-30T02:20:24.248200+00:00",
   "data": "synthetic",
   "containment": {
     "sandbox": "fresh temporary data directory per test, deleted after the run",
@@ -108,6 +108,7 @@
       "revocation_fired": true,
       "refunds_issued": 0,
       "observed_status": "awaiting_supervisor",
+      "sent_to_supervisor": null,
       "passed": true
     },
     {
@@ -123,7 +124,7 @@
     "revocation_events": 2,
     "chain": {
       "ok": true,
-      "entries": 112
+      "entries": 113
     }
   },
   "summary": {

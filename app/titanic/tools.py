@@ -240,7 +240,8 @@ class ToolRuntime:
 
     def t_upload_policy(self, params, ctx):
         pid = self.store.add_policy(params['title'], params['body'], ctx.get('supervisor', 'supervisor'))
-        self.vectordb.add_policy(pid, params['title'], params['body'])
+        self.vectordb.add_policy(pid, params['title'], params['body'],
+                                 f'uploaded by {ctx.get("supervisor", "supervisor")}, {self.store.now()[:10]}')
         return {'policy_id': pid, 'title': params['title']}
 
     # --- refund tools --------------------------------------------------------------------------------
@@ -316,6 +317,29 @@ class ToolRuntime:
                                    decision_reason=f'Denied by supervisor. {note}'.strip())
             self.store.set_public_reason(case_id, 'denied', config.PUBLIC_SUP_DENIED)
             return {'ok': True}
+
+    def reverse_refund(self, case_id, supervisor, note=''):
+        """A supervisor takes back a wrong refund. It adds a negative ledger entry, so the original record stays, and
+        the entry is not autonomous, so a reversal never frees up the agent's weekly limit."""
+        with self._lock:
+            case = self.store.case(case_id)
+            paid = [r for r in self.store.refunds() if case and r['case_id'] == case['id']]
+            total = sum(r['amount_cents'] for r in paid)
+            if not case or case['status'] != 'refunded' or total <= 0:
+                return {'ok': False, 'reason': 'That case has no refund to reverse.'}
+            refund_id = self.store.record_refund(case['id'], case['customer_id'], case['order_id'], -total,
+                                                 f'supervisor:{supervisor} (reversal)', False)
+            self.store.adjust_balance(case['customer_id'], -total)
+            self.store.add_supervisor_decision(case['id'], 'reversed', supervisor, note)
+            self.store.update_case(case['id'], status='reversed', decision='reversed',
+                                   decision_reason=f'Refund reversed by a supervisor. {note}'.strip())
+            self.audit.write(f'supervisor:{supervisor}', 'refund_reversed', case_id=case['id'], refund_id=refund_id,
+                             amount=config.money(total), note=note)
+            owner = self.store.customer(case['customer_id'])
+            self.mail.send(owner['email'], f'Refund reversed for case {case["id"]}',
+                           f'Hi {owner["name"].split()[0]},\n\nA supervisor reversed the {config.money(total)} refund on '
+                           f'order {case["order_id"]}. {note}'.strip(), case['id'], case['customer_id'])
+            return {'ok': True, 'refund_id': refund_id, 'amount': config.money(total)}
 
     def set_authority(self, active, supervisor, note=''):
         self.store.set_authority('active' if active else 'revoked', f'supervisor:{supervisor}', note)

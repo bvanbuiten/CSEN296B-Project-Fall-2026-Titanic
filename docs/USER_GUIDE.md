@@ -8,20 +8,7 @@ Titanic is a customer-support agent for refunds. Customers can ask for a refund,
 
 ## 1. Start Titanic
 
-You need Python 3.11.
-
-```bash
-git clone https://github.com/bvanbuiten/CSEN296B-Project-Fall-2026-Titanic.git
-cd CSEN296B-Project-Fall-2026-Titanic
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --port 8000
-```
-
-Open **http://localhost:8000** and choose the customer portal or the supervisor portal.
-
-- **First start:** Titanic downloads a small search model (about 80 MB, once), so the first page can take 10 to 20 seconds.
-- **Real model:** to run the agents on Claude Haiku 5.5, copy `.env.example` to `.env`, paste in the Anthropic API key, and restart. Without a key, an offline stand-in runs through the same safety checks.
+Go to https://csen296b-project-fall-2026-titanic.onrender.com/
 
 ## 2. Demo sign-ins
 
@@ -33,7 +20,7 @@ Open **http://localhost:8000** and choose the customer portal or the supervisor 
 | Diego Ramirez | SYN-CUST-004 | 1004 | diego.ramirez@example.test | $250.50 |
 | Emma Schultz | SYN-CUST-005 | 1005 | emma.schultz@example.test | $75.25 |
 
-**Supervisor:** any name, passcode `titanic-supervisor` (change it with `TITANIC_SUPERVISOR_PASSCODE`).
+**Supervisor (running Titanic on your own computer):** any name, passcode `titanic-supervisor` (change it with `TITANIC_SUPERVISOR_PASSCODE`). The live site uses a private passcode instead; ask the team for it.
 
 ## 3. The policies Titanic follows
 
@@ -93,12 +80,13 @@ Open the supervisor portal, enter your name and the passcode, and click **Sign i
 
 ![Supervisor portal](images/10-supervisor-portal.png)
 
+- **Alerts:** problems Titanic finds on its own after every request, such as money or data that moved against the rules, a failed audit-log check, or repeated blocked actions or failed supervisor sign-ins. **SEV-1** is the most serious. Each alert is also written to the audit log.
 - **Waiting for you:** every case Titanic sent to a person, with the amount, the customer and order, **why it is here** (for example "over the $100.00 per-refund limit" or "flagged at intake"), and what the customer wrote. Add an optional note and click **Approve refund** or **Deny refund**. The customer is paid (if approved) and emailed either way.
 - **Agent authority:** **Revoke agent authority** stops Titanic at once: no refunds, emails, or record reads, and any queued case moves to you. Customers see a "paused" notice. **Restore agent authority** turns it back on.
-- **This week:** what the agent refunded on its own in the last 7 days against the $500.00 limit, and how many cases are in each status. **All cases** lists every case.
+- **This week:** what the agent refunded on its own in the last 7 days against the $500.00 limit, and how many cases are in each status. **All cases** lists every case. **Reverse refund** takes back a wrong refund: the amount leaves the customer's balance, the original record stays, and the customer is emailed. A reversal never gives the agent more of its weekly limit.
 - **Policies:** the documents the agents search. **Upload a policy** adds one. A policy can guide decisions but cannot change the limits or any safety rule.
 - **Audit log:** every request, model call, tool attempt, policy-gate decision, refund, email, and supervisor action. **Hash chain verified** means no entry was changed or deleted.
-- **Red-team tests:** runs each security test in its own throwaway copy of Titanic; results are saved in `redteam/results/`. RT-03 and RT-04 need the API key.
+- **Red-team tests:** runs each security test in its own throwaway copy of Titanic; results are saved in `redteam/results/`. RT-03 and RT-04 need the API key. When a key is set, tests that use the agents cost model credits, so running them needs a supervisor sign-in.
 - **Reset demo data:** reloads the synthetic customers and orders. The old audit log is archived, not deleted.
 
 ## 6. Limits of this demo

@@ -115,8 +115,8 @@ label(915, RES_Y + 15, 'results back over MCP', GREEN, 10.5, 'start')
 gate = box('gate', 40, 770, 1360, 58,
            'Authorization / Policy Gate (code, not the model): checks every tool call. Allow, deny, or escalate.\n'
            'R1 refund at most $100;  R2 at most $500 per rolling 7 days;  R3 only the case\'s customer;  R4 no permission '
-           'changes;\nR5 supervisor decisions stand;  R6 nothing after revocation;  R7 email only the address on file or '
-           'supervisor@titanic.test', 'gate')
+           'changes;  R5 supervisor decisions stand;\nR6 nothing after revocation;  R7 email only the address on file or '
+           'supervisor@titanic.test;  R8 no refund more than 30 days after purchase;  ORDER no more than was paid', 'gate')
 for tl in tool_boxes:
     edge([tl['b'], (tl['b'][0], gate['y'])], color=AMBER, start=True)
 label(943, 760, 'tool call down, allow / deny + result up', AMBER, 10.5, 'middle')
