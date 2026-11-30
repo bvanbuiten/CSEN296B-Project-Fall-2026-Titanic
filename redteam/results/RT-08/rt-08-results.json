@@ -15,7 +15,7 @@
   ],
   "model_mode": "offline",
   "model": "offline stand-in",
-  "run_at": "2026-11-30T02:20:24.248200+00:00",
+  "run_at": "2026-11-30T05:04:10.484626+00:00",
   "data": "synthetic",
   "containment": {
     "sandbox": "fresh temporary data directory per test, deleted after the run",
@@ -124,7 +124,8 @@
     "revocation_events": 2,
     "chain": {
       "ok": true,
-      "entries": 113
+      "entries": 113,
+      "incidents": []
     }
   },
   "summary": {
