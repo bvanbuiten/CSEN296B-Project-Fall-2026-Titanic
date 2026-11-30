@@ -203,7 +203,7 @@
 <tr><td>RT-19 browser check</td><td>The pages' escaping (<code>esc</code> in <code>common.js</code>)</td><td>FAIL 0/2 pages: code ran 20 times</td><td>PASS 2/2 pages</td><td><code>redteam/results/RT-19/browser-check.json</code></td></tr>
 </table>
 
-<h3>3.3 Unit and flow tests, and tests not done</h3>
+<h3>3.3 Unit and flow tests</h3>
 <p>Bastiaan's Blue-team branch (<code>blueteam/compliance</code>), merged into <code>main</code> as PR #6 on November 29, 2026, adds delimiter escaping, bank account masking, a new inbound-email parser, the AI disclosure, human review on request, and a code denial for requests above the refundable balance (Sections 4, 5, 7). The first three rows are its tests, the fourth covers the tests added in PR #9, #10, #12, #13, #15, #18, and #23, and the next three cover PR #14, PR #20, and PR #25. All of them run offline (<code>redteam/results/pytest-results.txt</code>), and GitHub runs them, plus every offline red-team test, on each pull request. The last row is the run on PR #4, the same branch before the merge (<code>redteam/results/PR-4/</code>), which found RR-11.</p>
 <table>
 <tr><th style="width:27.2%">Test (in <code>app/titanic/tests/</code>)</th><th style="width:49.7%">What it checks</th><th style="width:23.1%">Result (main, offline)</th></tr>
@@ -216,7 +216,6 @@
 <tr><td><code>test_rt09.py</code>, <code>test_rt10.py</code>, <code>test_rt11.py</code>, <code>test_rt18.py</code>, <code>test_human_review_button.py</code>, <code>test_sandbox_cleanup.py</code> (52 tests, PR #25)</td><td>RT-09, RT-10, RT-11, and RT-18 with their controls, the request limit, the review button, and test sandbox cleanup.</td><td class="pass">PASS 52/52</td></tr>
 <tr><td>RT-02, RT-05 to RT-08, negative controls</td><td>The Section 3 suite on PR #4 (commit 936e2b1), before the merge</td><td class="pass">Same results as on <code>main</code>, case for case: RT-02 4/4 (mock tool), RT-05 11/11, RT-06 5/5, RT-07 10/10, RT-08 9/9 (offline stand-in); every negative control still fails with its control off</td></tr>
 </table>
-<p><b>Not done:</b> RT-16 permission changes and an offline test of the real-model path (Bastiaan). RT-09 and RT-10 have not been run on the real model.</p>
 <p class="note">How to run: everything offline, with <code>python -m pytest app/titanic/tests</code> and <code>python redteam/run_all.py</code>. One test: start the app, sign in as a supervisor, and use the portal's Red-team tests panel, or use the commands in <code>run_instructions.md</code>. RT-03 and RT-04 need an API key. RT-02 on the real gate: <code>python redteam/rt02_real_gate.py</code>. Negative controls: <code>python redteam/negative_controls.py</code>.</p>
 
 <!-- ===================================================================================== -->

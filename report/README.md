@@ -1,6 +1,6 @@
 # Final report
 
-- `Final_Report.pdf`: exported from the **Final Report** tab of the team Google Doc, without the team's checklist and task list at the start. If the doc changes, export it again so the PDF matches.
+- `Final_Report.pdf`: exported from the **Final Report** tab of the team Google Doc. If the doc changes, export it again so the PDF matches.
 - `final_report.html`: the source text for sections 2 to 8 as pasted into the doc. It can also be printed on its own (macOS, Chrome installed), but that version uses a different font and layout from the doc:
 
 ```bash
