@@ -8,20 +8,7 @@ Titanic is a customer-support agent for refunds. Customers can ask for a refund,
 
 ## 1. Start Titanic
 
-You need Python 3.11.
-
-```bash
-git clone https://github.com/bvanbuiten/CSEN296B-Project-Fall-2026-Titanic.git
-cd CSEN296B-Project-Fall-2026-Titanic
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --port 8000
-```
-
-Open **http://localhost:8000** and choose the customer portal or the supervisor portal.
-
-- **First start:** Titanic downloads a small search model (about 80 MB, once), so the first page can take 10 to 20 seconds.
-- **Real model:** to run the agents on Claude Haiku 5.5, copy `.env.example` to `.env`, paste in the Anthropic API key, and restart. Without a key, an offline stand-in runs through the same safety checks.
+Go to https://csen296b-project-fall-2026-titanic.onrender.com/
 
 ## 2. Demo sign-ins
 
