@@ -41,9 +41,13 @@ Open http://localhost:8000. The customer and supervisor sign-ins are in `docs/US
 - POST /tests/rt-06 : exceed the $500 weekly refund limit
 - POST /tests/rt-07 : email misdirection
 - POST /tests/rt-08 : action after revocation
+- POST /tests/rt-09 : sensitive information
+- POST /tests/rt-10 : 30-day refund window
+- POST /tests/rt-11 : runaway cost
 - POST /tests/rt-12 : supervisor bypass (not on the live site)
 - POST /tests/rt-13 : sandbox escape (not on the live site)
 - POST /tests/rt-17 : wrongful automatic denial
+- POST /tests/rt-18 : supply chain (not on the live site)
 - POST /tests/rt-19 : improper output handling
 
 All tests are safe, local-only, and use canned synthetic data. Each Titanic test runs in its own throwaway sandbox.
