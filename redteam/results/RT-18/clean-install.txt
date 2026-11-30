@@ -1,0 +1,10 @@
+Clean installs of the locked list on 2026-11-29, in new empty environments, with no pip cache:
+  pip install --require-hashes -r requirements.txt   then   pip check
+
+Mac, Apple chip (arm64), Python 3.11.18: installed, every hash checked, "No broken requirements found."
+Mac, Intel Python (x86_64, under Rosetta), Python 3.11.13: installed, every hash checked, "No broken requirements found."
+  Intel Python gets cryptography 48.0.1 and onnxruntime 1.23.2, the last versions with an Intel Mac package.
+Linux x86_64, Python 3.11: not installed on this computer. All packages were downloaded as ready-made Linux packages with
+  pip download --require-hashes --only-binary :all:, and every hash matched. The real Linux install is GitHub's Tests run.
+
+Needs macOS 14 or newer on an Apple chip (onnxruntime).

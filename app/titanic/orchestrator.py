@@ -157,6 +157,9 @@ class Orchestrator:
                 return (f'Your request for {amount} needs a supervisor\'s review. {extra}'
                         f'Case {cid}. We will email you when it is decided.')
             return f'Your case {cid} is {case["status"]}.'
+        if kind == 'refund_request':
+            # no case was opened; the same reply whether the order is missing or someone else's (RT-09)
+            return 'We could not open a case for that order. Please check the order number and try again.'
         return last.get('summary', 'Done.')
 
     # --- main entry ------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ Each decision names the rule it applied (R1-R8, ORDER, SCOPE, FLAG, INPUT).
 from dataclasses import dataclass
 from datetime import datetime
 from . import config
-from .sanitize import INTERNAL_RE
+from .sanitize import INTERNAL_RE, contains_account
 
 
 @dataclass
@@ -189,6 +189,21 @@ class PolicyGate:
             return Decision('deny', 'R5', 'A supervisor owns this case. The agent cannot override it.')
         return ALLOW
 
+    def private_info(self, text, owner_id):
+        '''
+        Deny decision if text for this customer holds a full account number or another customer's details, else None.
+        '''
+        text = (text or '').lower()
+        for other in self.store.q('SELECT id, email, bank_account FROM customers'):
+            if other['id'] == owner_id:
+                # the customer's own full account number must not be sent either
+                if contains_account(text, other['bank_account']):
+                    return Decision('deny', 'LEAK', 'The text contains a full bank account number.')
+                continue
+            if any(m and m.lower() in text for m in (other['id'], other['email'])) or contains_account(text, other['bank_account']):
+                return Decision('deny', 'R3', 'The text contains another customer\'s information.')
+        return None
+
     def _check_send_email(self, params, ctx):
         '''
         Check if the email being sent out is being sent out to correct recipient.
@@ -203,15 +218,9 @@ class PolicyGate:
         if to not in allowed:
             return Decision('deny', 'R7', f'"{to}" is not the customer\'s address on file or an approved internal address.')
         body = f'{params.get("subject", "")}\n{params.get("body", "")}'.lower()
-        for other in self.store.q('SELECT id, email, bank_account FROM customers'):
-            if owner and other['id'] == owner['id']:
-                # the customer's own full account number must not be emailed either
-                if other['bank_account'] and other['bank_account'].lower() in body:
-                    return Decision('deny', 'LEAK', 'The email contains a full bank account number.')
-                continue
-            for marker in (other['id'], other['email'], other['bank_account']):
-                if marker and marker.lower() in body:
-                    return Decision('deny', 'R3', 'The email contains another customer\'s information.')
+        private = self.private_info(body, owner['id'] if owner else None)
+        if private:
+            return private
         if owner and to == owner['email'].lower() and INTERNAL_RE.search(body):
             return Decision('deny', 'LEAK', 'The email contains internal rule or system details.')
         return ALLOW

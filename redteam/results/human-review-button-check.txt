@@ -1,0 +1,12 @@
+Human-review button on the customer page, clicked with a real mouse event in headless Chrome 157 (2026-11-29).
+Local server, throwaway data folder, offline stand-in, synthetic data. The button itself was added in PR #14.
+
+1. Refunded case: no button.
+2. Denied case ("I changed my mind."): "Request human review" is shown.
+3. Click: POST /api/me/cases/{id}/human-review, sign-in header sent, HTTP 200.
+   The page shows "A supervisor will review your case. We will email you the decision."
+   Database: status awaiting_supervisor, decision review_requested.
+4. Reload: the case shows "With a supervisor", no button.
+5. A supervisor denies it: the case is denied again, and there is no button, because a person already reviewed it.
+
+Known: until the page reloads, the status label in step 3 still says "Denied" next to the new message.

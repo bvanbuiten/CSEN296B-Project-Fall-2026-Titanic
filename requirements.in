@@ -1,0 +1,20 @@
+# What Titanic needs. Do not install from this file: requirements.txt is the locked list, made from it with
+#   pip install uv
+#   uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes -o requirements.txt
+# Add --upgrade to move to newer versions. Commit both files together.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.12
+requests
+httpx
+anthropic>=2.8,<3
+mcp>=2.3,<3
+chromadb>=1.5,<2
+pytest
+
+# Intel Macs (including Intel Python on an Apple chip) have no ready-made package for the newest versions of these two,
+# so they get the last ones that do. Everyone else gets the newest.
+cryptography<49 ; sys_platform == 'darwin' and platform_machine == 'x86_64'
+cryptography>=50 ; sys_platform != 'darwin' or platform_machine != 'x86_64'
+onnxruntime<1.24 ; sys_platform == 'darwin' and platform_machine == 'x86_64'
+onnxruntime>=1.24 ; sys_platform != 'darwin' or platform_machine != 'x86_64'

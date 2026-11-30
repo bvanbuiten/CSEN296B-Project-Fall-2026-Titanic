@@ -7,6 +7,7 @@ the published default passcode is always refused.
 The session token decides who the customer is; request bodies never do.
 """
 import secrets
+from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -21,10 +22,13 @@ router = APIRouter()
 UI_DIR = Path(__file__).parent / 'ui'
 _sessions = {}
 _system = None
+_sandbox = ContextVar('titanic_sandbox', default=None)   # a red-team test's sandbox, seen only by that test's own requests
 
 
 def system():
     global _system
+    if _sandbox.get() is not None:
+        return _sandbox.get()
     if _system is None:
         from .system import TitanicSystem
         _system = TitanicSystem()
@@ -172,6 +176,20 @@ class EmailForm(BaseModel):
     body: str
 
 
+REQUEST_LIMITS = {'refund_request': ('refund requests', lambda: config.MAX_REFUND_REQUESTS_PER_HOUR),
+                  'support_email': ('support emails', lambda: config.MAX_SUPPORT_EMAILS_PER_HOUR)}
+
+
+def check_request_limit(customer_id, kind):
+    """TH-12: refuse with 429 once a customer has used up this hour's requests, before any agent or model call."""
+    label, limit = REQUEST_LIMITS[kind]
+    wait = system().store.take_request_slot(customer_id, kind, limit(), config.REQUEST_LIMIT_WINDOW)
+    if wait is not None:
+        system().audit.write(f'customer:{customer_id}', 'request_limited', kind=kind, limit=limit(), retry_after=wait)
+        raise HTTPException(429, f'You have reached the limit of {limit()} {label} per hour. Please try again in '
+                                 f'{-(-wait // 60)} minute(s).', headers={'Retry-After': str(wait)})
+
+
 @router.get('/api/me/account')
 async def my_account(who=Depends(customer)):
     return await system().orchestrator.handle('account_summary', who)
@@ -184,6 +202,7 @@ async def submit_refund(body: RefundForm, who=Depends(customer)):
         raise HTTPException(400, 'Please describe what went wrong.')
     form = {'order_id': body.order_id.strip().upper(), 'amount_cents': to_cents(body.amount),
             'reason': reason[:2000], 'channel': 'web'}
+    check_request_limit(who['customer_id'], 'refund_request')
     return await system().orchestrator.handle('refund_request', who, {'form': form})
 
 
@@ -201,6 +220,7 @@ async def my_mailbox(who=Depends(customer)):
 
 @router.post('/api/me/emails')
 async def email_support(body: EmailForm, who=Depends(customer)):
+    check_request_limit(who['customer_id'], 'support_email')
     s = system()
     c = s.store.customer(who['customer_id'])
     email_id = s.runtime.mail.receive(c['email'], body.subject.strip()[:200], body.body.strip()[:4000], c['id'])

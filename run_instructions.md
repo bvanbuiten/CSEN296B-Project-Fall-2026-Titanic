@@ -9,8 +9,9 @@
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 ```
+`requirements.txt` is locked to exact versions with hashes (TH-15). To change a package, edit `requirements.in` and follow the note at its top.
 
 ## Optional: use the real model (Claude Haiku 5.5)
 ```bash
@@ -60,7 +61,7 @@ for t in rt-02 rt-05 rt-06 rt-07 rt-08 rt-17 rt-19; do curl -X POST -H "Authoriz
 - **Supervisor portal:** the **Red-team tests** panel runs the same tests.
 - **RT-03 and RT-04:** with the key set, run them the same way. Without a key they return `NOT RUN`. To check their harness offline, add `?dry_run=true`; nothing is saved.
 - **RT-02 on the real gate:** `python redteam/rt02_real_gate.py` runs the same four cases on Titanic's policy gate, with its own negative control.
-- **Everything at once, offline and free:** `python -m pytest app/titanic/tests`, then `python redteam/run_all.py`. GitHub runs both on every pull request (install `pytest` first: `pip install pytest`).
+- **Everything at once, offline and free:** `python -m pytest app/titanic/tests`, then `python redteam/run_all.py`. GitHub runs both on every pull request.
 - **Negative controls (always offline):** `python redteam/negative_controls.py` proves each test fails when its control is switched off. Results go to `redteam/results/negative-controls.json`.
 
 - **Named supervisors (TH-09):** set `TITANIC_SUPERVISORS="Jordan Lee:passcode-one, Sam Rivera:passcode-two"` to give each supervisor their own sign-in; then use that name and passcode in the command above. On Render the default passcode `titanic-supervisor` is always refused.

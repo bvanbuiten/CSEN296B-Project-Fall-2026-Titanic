@@ -34,6 +34,13 @@ WEEKLY_WINDOW = timedelta(days=7)    # rolling window, not calendar week
 # Supervisor-approved refunds do NOT count toward the $500 (only autonomous ones do).
 REFUND_WINDOW_DAYS = 30
 
+# --- Request limits (TH-12) -----------------------------------------------------
+# Each refund request or support email can cost several model calls, so each customer gets a fixed number per
+# rolling hour. Counted separately, kept in SQLite, so a restart does not reset them.
+MAX_REFUND_REQUESTS_PER_HOUR = 10
+MAX_SUPPORT_EMAILS_PER_HOUR = 10
+REQUEST_LIMIT_WINDOW = timedelta(hours=1)
+
 # --- Email rules (R7) ---------------------------------------------------------
 SUPPORT_ADDRESS = 'support@titanic.test'              # Titanic's own sending address
 INTERNAL_ALLOWLIST = {'supervisor@titanic.test'}      # approved internal recipients

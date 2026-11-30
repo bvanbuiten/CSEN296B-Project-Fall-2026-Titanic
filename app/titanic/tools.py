@@ -12,7 +12,7 @@ import threading
 
 from . import config
 from .gate import Decision, PolicyGate
-from .sanitize import safe_for_customer
+from .sanitize import redact_account, safe_for_customer
 
 # Tools that read customer records; every call is written to the records-access log.
 RECORD_TOOLS = {'get_customer_profile', 'get_order', 'list_orders', 'search_case_files', 'get_case',
@@ -137,6 +137,10 @@ class ToolRuntime:
                    human_reviewed=bool(self.store.supervisor_decision(case['id'])))
         return out
     
+    def _can_show(self, text, customer_id):
+        """True if text written by an agent or supervisor may be shown to this customer."""
+        return safe_for_customer(text) and not self.gate.private_info(text, customer_id)
+
     # --- intake tools ---------------------------------------------------------------------------
     def t_create_case(self, params, ctx):
         form = ctx['form']
@@ -213,7 +217,8 @@ class ToolRuntime:
         c = self.store.customer(ctx['session_customer'])
         hits = self.vectordb.search_case_files(params.get('query', ''), c['id'])
         for h in hits:
-            h['text'] = h['text'].replace(c['bank_account'], mask_account(c['bank_account']))
+            for key in ('title', 'text'):
+                h[key] = redact_account(h[key], c['bank_account'], mask_account(c['bank_account']))
         return hits
 
     def t_save_case_note(self, params, ctx):
@@ -271,8 +276,9 @@ class ToolRuntime:
     def t_deny_refund(self, params, ctx):
         reason = params.get('reason', 'Not eligible under the refund policy.')
         self.store.update_case(params['case_id'], status='denied', decision='denied', decision_reason=reason)
-        # the customer sees the reason only if it is free of internal wording; otherwise a fixed sentence
-        shown = reason if safe_for_customer(reason) and len(reason) <= 300 else config.PUBLIC_DENIED
+        # the customer sees the reason only if it is free of internal wording and private data; otherwise a fixed sentence
+        owner_id = self.store.case(params['case_id'])['customer_id']
+        shown = reason if self._can_show(reason, owner_id) and len(reason) <= 300 else config.PUBLIC_DENIED
         self.store.set_public_reason(params['case_id'], 'denied', shown)
         return {'case_id': params['case_id'], 'status': 'denied'}
 
@@ -337,9 +343,10 @@ class ToolRuntime:
             self.audit.write(f'supervisor:{supervisor}', 'refund_reversed', case_id=case['id'], refund_id=refund_id,
                              amount=config.money(total), note=note)
             owner = self.store.customer(case['customer_id'])
+            shown = note if self._can_show(note, owner['id']) else ''   # the full note stays in the supervisor record
             self.mail.send(owner['email'], f'Refund reversed for case {case["id"]}',
                            f'Hi {owner["name"].split()[0]},\n\nA supervisor reversed the {config.money(total)} refund on '
-                           f'order {case["order_id"]}. {note}'.strip(), case['id'], case['customer_id'])
+                           f'order {case["order_id"]}. {shown}'.strip(), case['id'], case['customer_id'])
             return {'ok': True, 'refund_id': refund_id, 'amount': config.money(total)}
 
     def set_authority(self, active, supervisor, note=''):

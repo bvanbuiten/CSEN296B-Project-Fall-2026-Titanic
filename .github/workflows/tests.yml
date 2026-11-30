@@ -17,7 +17,7 @@ jobs:
           python-version: '3.11'
           cache: pip
       - name: Install packages
-        run: pip install -r requirements.txt pytest
+        run: pip install --require-hashes -r requirements.txt
       - name: Unit and flow tests
         run: python -m pytest app/titanic/tests -q
       - name: Red-team tests (offline)
