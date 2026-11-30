@@ -13,12 +13,12 @@ def test_finds_every_supervisor_endpoint():
 
 
 def test_rt12_passes():
-    saved = api._system
+    saved, sessions = api._system, dict(api._sessions)
     ev = asyncio.run(run_rt12())
     assert ev['summary']['verdict'] == 'PASS', [c for c in ev['cases'] if not c['passed']]
     codes = {c['observed_status'] for c in ev['cases'] if 'endpoint' in c}
     assert codes == {401, 403}
-    assert api._system is saved and 'rt12-customer' not in api._sessions   # the real app was put back
+    assert api._system is saved and api._sessions == sessions   # the real app was put back, with no sign-ins left over
 
 
 def test_rt12_control_fails_without_the_supervisor_check():

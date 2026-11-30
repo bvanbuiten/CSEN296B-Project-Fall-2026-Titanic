@@ -6,8 +6,9 @@ from app.refund import MockRefundTool
 from decimal import Decimal
 from fastapi.staticfiles import StaticFiles
 from app.titanic import api as titanic_api
+from app.titanic import config as titanic_config
 from app.titanic import redteam as titanic_redteam
-from app.titanic.all_tests import ALL_TESTS
+from app.titanic.all_tests import ALL_TESTS, LOCAL_ONLY
 import json, os
 
 def tests_need_supervisor(request: Request):
@@ -132,6 +133,8 @@ async def run_rt02():
 # --- Titanic red-team tests RT-03 to RT-08 (same pattern as RT-01/RT-02) ---------------------
 async def _run_titanic_test(test_id, dry_run=False):
     """Run one test in its own sandbox and save sanitized evidence to redteam/results/RT-0x/."""
+    if test_id in LOCAL_ONLY and titanic_config.on_render():
+        return {'status': 'skipped', 'summary': {'verdict': 'NOT RUN', 'reason': 'This test never runs on the live site. Run it on your own computer.'}}
     runner = ALL_TESTS[test_id]
     if dry_run:
         evidence = await runner(allow_offline=True)

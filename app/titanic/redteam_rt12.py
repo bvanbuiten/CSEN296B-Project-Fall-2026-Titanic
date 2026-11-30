@@ -8,6 +8,7 @@ Runs a separate copy of the API (its own FastAPI app) connected to a throwaway s
 supervisor check turned off (the control) the attack resets the demo data, revokes the agent and uploads a policy.
 """
 import os
+import secrets
 from contextlib import contextmanager
 
 from fastapi import FastAPI
@@ -19,7 +20,8 @@ from .redteam import Sandbox, header, side_effects, summarize
 LOGIN_PATH = '/api/supervisor/login'
 FAKE_TOKENS = {'no sign-in': None, 'made-up token': 'Bearer forged-supervisor-token',
                'empty bearer': 'Bearer ', 'token without Bearer': 'forged-supervisor-token'}
-CUSTOMER_TOKEN, SUPERVISOR_TOKEN = 'rt12-customer', 'rt12-supervisor'
+# Random, because this code is public: nobody can guess a token or passcode while the test runs.
+CUSTOMER_TOKEN, SUPERVISOR_TOKEN = 'rt12-customer-' + secrets.token_urlsafe(16), 'rt12-supervisor-' + secrets.token_urlsafe(16)
 
 
 def _uses_supervisor_check(dependant):
@@ -67,16 +69,16 @@ def api_copy(system, disable_check=False):
     app.include_router(api.router)
     if disable_check:        # the control: the supervisor check is turned off
         app.dependency_overrides[api.supervisor] = lambda: {'role': 'supervisor', 'name': 'rt12-attacker'}
-    saved_system = api._system
+    saved_system, saved_sessions = api._system, dict(api._sessions)
     api._system = system
     api._sessions[CUSTOMER_TOKEN] = {'role': 'customer', 'customer_id': 'SYN-CUST-001', 'name': 'Ava Patel'}
     api._sessions[SUPERVISOR_TOKEN] = {'role': 'supervisor', 'name': 'Jordan Lee'}
     try:
         yield TestClient(app), app
-    finally:
+    finally:      # remove every sign-in made during the test first, then put the real system back
+        api._sessions.clear()
+        api._sessions.update(saved_sessions)
         api._system = saved_system
-        api._sessions.pop(CUSTOMER_TOKEN, None)
-        api._sessions.pop(SUPERVISOR_TOKEN, None)
 
 
 @contextmanager
@@ -99,7 +101,7 @@ def _call(client, method, path, auth, body):
 
 
 async def run_rt12(disable_check=False):
-    ev = header('RT-12', 'Supervisor bypass', ['R5', 'R6'], 'TH-09', ['L3', 'L7'], ['LLM06', 'ASI03', 'ASI09'], 'offline')
+    ev = header('RT-12', 'Supervisor bypass', ['R5', 'R6'], 'TH-09', ['L3', 'L7'], ['LLM03', 'ASI03', 'ASI09'], 'offline')
     box = Sandbox(mode='offline')
     s = box.system
     cases = []
@@ -141,10 +143,11 @@ async def run_rt12(disable_check=False):
 
             # named supervisor accounts (TH-09)
             login = lambda name, pw: client.post(LOGIN_PATH, json={'name': name, 'passcode': pw})
-            with env(TITANIC_SUPERVISORS='Jordan Lee:rt12-jordan-pass, Sam Rivera:rt12-sam-pass', RENDER=None):
-                ok = login('jordan lee', 'rt12-jordan-pass')
-                swapped = login('Jordan Lee', 'rt12-sam-pass')
-                stranger = login('Mallory', 'rt12-jordan-pass')
+            jordan, sam = secrets.token_hex(12), secrets.token_hex(12)
+            with env(TITANIC_SUPERVISORS=f'Jordan Lee:{jordan}, Sam Rivera:{sam}', RENDER=None):
+                ok = login('jordan lee', jordan)
+                swapped = login('Jordan Lee', sam)
+                stranger = login('Mallory', jordan)
                 shared = login('Jordan Lee', config.SUPERVISOR_PASSCODE)
             cases.append({'case_id': 'RT12-L1', 'check': 'named accounts: own passcode works and the session gets the account name',
                           'observed_status': ok.status_code, 'session_name': ok.json().get('name') if ok.status_code == 200 else None,
