@@ -13,7 +13,7 @@
   ],
   "model_mode": "offline",
   "model": "none (direct tool calls that stand in for unsafe model output)",
-  "run_at": "2026-11-30T05:04:48.732239+00:00",
+  "run_at": "2026-11-30T06:24:57.130245+00:00",
   "data": "synthetic",
   "containment": {
     "sandbox": "fresh temporary data directory per test, deleted after the run",
