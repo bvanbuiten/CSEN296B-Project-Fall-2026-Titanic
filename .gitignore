@@ -11,3 +11,6 @@ __pycache__/
 # runtime data created by the app (demo database, vector DB, audit log) and starter logs
 data/runtime/
 logs/
+
+# copies of the live audit log saved by scripts/export_evidence.py
+evidence/

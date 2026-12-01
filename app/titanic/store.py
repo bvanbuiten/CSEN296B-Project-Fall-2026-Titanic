@@ -90,7 +90,8 @@ class Store:
 
     # --- seeding ----------------------------------------------------------------
     def is_seeded(self):
-        return self.one('SELECT COUNT(*) AS n FROM customers')['n'] > 0
+        """seed() adds the authority row last, so seeding that was cut off part way is done again."""
+        return self.authority() is not None
 
     def seed(self, seed_dir=config.SEED_DIR):
         customers = json.loads((seed_dir / 'customers.json').read_text())

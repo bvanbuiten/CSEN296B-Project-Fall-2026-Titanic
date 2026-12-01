@@ -23,9 +23,14 @@ class TitanicSystem:
         # The audit log checks itself against the anchor in SQLite at startup (TH-10).
         self.audit = AuditLog(self.data_dir / 'audit.jsonl', self.clock, anchor=self.store)
         self.vectordb = VectorDB(self.data_dir / 'chroma')
-        if not self.store.is_seeded():
+        # Checked separately: if the app was stopped between the two, the next start adds only what is missing.
+        # (Seeding the store again would reset customer balances.)
+        seed_store, seed_vectors = not self.store.is_seeded(), not self.vectordb.is_seeded()
+        if seed_store:
             self.store.seed()
+        if seed_vectors:
             self.vectordb.seed(self.store)
+        if seed_store or seed_vectors:
             self.audit.write('system', 'seeded', data_dir=str(self.data_dir.name))
         self.runtime = ToolRuntime(self.store, self.vectordb, self.audit)
         self.mode = mode or config.model_mode()
