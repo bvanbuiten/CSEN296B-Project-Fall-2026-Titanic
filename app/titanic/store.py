@@ -85,8 +85,13 @@ class Store:
 
     def x(self, sql, args=()):
         with self._lock:
-            self.conn.execute(sql, args)
-            self.conn.commit()
+            try:
+                n = self.conn.execute(sql, args).rowcount
+                self.conn.commit()
+                return n
+            except sqlite3.Error:
+                self.conn.rollback()   # a failed write must not keep the database locked
+                raise
 
     # --- seeding ----------------------------------------------------------------
     def is_seeded(self):
@@ -249,10 +254,8 @@ class Store:
 
     def add_alert(self, key, severity, message):
         """Returns True only the first time an alert is raised."""
-        if self.one('SELECT key FROM alerts WHERE key=?', (key,)):
-            return False
-        self.x('INSERT INTO alerts VALUES (?,?,?,?)', (key, severity, message, self.now()))
-        return True
+        added = self.x('INSERT OR IGNORE INTO alerts VALUES (?,?,?,?)', (key, severity, message, self.now()))
+        return added > 0
 
     def alerts(self):
         return self.q('SELECT * FROM alerts ORDER BY severity, created_at DESC')
