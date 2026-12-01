@@ -8,17 +8,54 @@ gate supplies from the session, so a search can never return another customer's 
 The first run downloads Chroma's small embedding model (all-MiniLM-L6-v2, about 80 MB).
 """
 import json
+import threading
 
 import chromadb
+from chromadb.api.types import Documents, EmbeddingFunction
+from chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2 import ONNXMiniLM_L6_V2
 
 from . import config
+
+
+class SharedEmbedder(EmbeddingFunction[Documents]):
+    """Chroma's default embedder loads a new copy of the 90 MB model on every call. This one loads the same model
+    once and shares it, one text at a time, to fit in a 512 MB server. It keeps the name "default", so it opens
+    collections saved by the default embedder. (Chroma ignores subclasses of DefaultEmbeddingFunction, so this
+    cannot be one.)"""
+    _model = None
+    _lock = threading.Lock()
+
+    def __init__(self):
+        pass
+
+    @staticmethod
+    def name():
+        return 'default'
+
+    def get_config(self):
+        return {}
+
+    @staticmethod
+    def build_from_config(config):
+        return SharedEmbedder()
+
+    def __call__(self, input):
+        with SharedEmbedder._lock:
+            if SharedEmbedder._model is None:
+                SharedEmbedder._model = ONNXMiniLM_L6_V2()
+            return [SharedEmbedder._model([text])[0] for text in input]
 
 
 class VectorDB:
     def __init__(self, path):
         self.client = chromadb.PersistentClient(path=str(path))
-        self.policies = self.client.get_or_create_collection('policies')
-        self.case_profiles = self.client.get_or_create_collection('case_profiles')
+        self.policies = self.client.get_or_create_collection('policies', embedding_function=SharedEmbedder())
+        self.case_profiles = self.client.get_or_create_collection('case_profiles', embedding_function=SharedEmbedder())
+
+    def is_seeded(self, seed_dir=config.SEED_DIR):
+        """seed() adds the last case file last, so seeding that was cut off part way is done again."""
+        last = json.loads((seed_dir / 'case_files.json').read_text())[-1]['id']
+        return bool(self.case_profiles.get(ids=[last])['ids'])
 
     def seed(self, store, seed_dir=config.SEED_DIR):
         for p in store.policies():

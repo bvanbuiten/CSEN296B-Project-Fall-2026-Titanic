@@ -80,6 +80,19 @@ python -c "import asyncio; from app.titanic.redteam_rt13 import run_rt13; print(
 
 Test definitions and pass/fail criteria: `redteam/plan.md`.
 
+## Keeping the live data on Render
+
+Without a persistent disk, every deploy, restart, or 15-minute idle spin-down deletes the database and the audit log. Saving an environment variable with a deploy, changing the plan, and adding the disk all restart the app too, so **save a copy first**:
+```bash
+python scripts/export_evidence.py --url https://YOUR-APP.onrender.com --name "Your Name"            # one copy
+python scripts/export_evidence.py --url https://YOUR-APP.onrender.com --name "Your Name" --every 5  # keep saving copies
+```
+Copies go to `evidence/` (not in git). The app returns at most the newest 1,000 audit entries.
+
+- **Disk:** use a paid plan and mount the disk at `/opt/render/project/src/data/runtime`.
+- **One worker:** keep one server process (do not set `--workers` or `WEB_CONCURRENCY` above 1). Two processes writing one audit log break its hash chain, and the next start records that as tampering for good.
+- **Reset demo:** do not use it while the live records matter. It clears the cases, refunds, emails, and alerts, and moves the audit log to an archive file on the server.
+
 ## Auto-demo walkthrough script (`run_demo.py`)
 
 This repository includes a convenience walkthrough script `run_demo.py` that will call the local demo endpoints and collect sanitized evidence results in `redteam/results/`.

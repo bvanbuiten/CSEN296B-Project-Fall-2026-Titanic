@@ -60,6 +60,7 @@ app/
     tests/            unit and flow tests
     api.py, ui/       browser UI and its API
 data/seed/            synthetic customers, orders, case files, policies
+scripts/export_evidence.py   saves copies of the live audit log, alerts, and review queue
 docs/                 user guide, architecture, decisions, screenshots
 redteam/              test plan, test data, results, negative controls, RT-02 on the real gate, offline runner
 .github/workflows/    GitHub checks: every test runs offline on each pull request
