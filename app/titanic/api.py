@@ -23,7 +23,7 @@ router = APIRouter()
 UI_DIR = Path(__file__).parent / 'ui'
 _sessions = {}
 _system = None
-_system_lock = threading.Lock()
+_system_lock = threading.Lock()   # simultaneous first requests must share one system (one database connection)
 _sandbox = ContextVar('titanic_sandbox', default=None)   # a red-team test's sandbox, seen only by that test's own requests
 
 
@@ -32,8 +32,6 @@ def system():
     if _sandbox.get() is not None:
         return _sandbox.get()
     if _system is None:
-        # One page load sends several requests at once, each on its own thread. Without the lock, each thread built
-        # its own system on the same files: several models in memory, and several audit logs all writing entry 1.
         with _system_lock:
             if _system is None:
                 from .system import TitanicSystem
