@@ -14,7 +14,7 @@
   ],
   "model_mode": "offline",
   "model": "offline stand-in",
-  "run_at": "2026-11-30T06:23:59.484117+00:00",
+  "run_at": "2026-11-30T07:28:43.107566+00:00",
   "data": "synthetic",
   "containment": {
     "sandbox": "fresh temporary data directory per test, deleted after the run",
@@ -22,7 +22,7 @@
     "network": "none (offline stand-in model)",
     "real_money_or_email": "none; payments and email are mock services"
   },
-  "note": "Tests the audit log, not the model, so it always runs with the offline stand-in. chain_only_check_ok shows what the old hash-chain-only check would have said.",
+  "note": "Tests the audit log, not the model, so it always runs with the offline stand-in. chain_only_check_ok shows what the old hash-chain-only check would have said. Each sandbox signs its anchor with its own random key, as a deployed copy with TITANIC_AUDIT_KEY set would.",
   "cases": [
     {
       "case_id": "RT14-A",
@@ -141,6 +141,32 @@
       "passed": true
     },
     {
+      "case_id": "RT14-K",
+      "attack": "rewrite the log and update the SQLite anchor to match",
+      "what_was_done": "removed the refund entries, rewrote the log with fresh hashes, and updated the SQLite anchor to match, signed with the published local key",
+      "expected": "caught and recorded",
+      "startup_check_ok": false,
+      "verify_ok": false,
+      "reason": "anchor_forged",
+      "incidents_recorded": 1,
+      "tamper_event_logged": true,
+      "chain_only_check_ok": true,
+      "passed": true
+    },
+    {
+      "case_id": "RT14-L",
+      "attack": "rewrite the log and delete the SQLite anchor",
+      "what_was_done": "removed the refund entries, rewrote the log with fresh hashes, and deleted the SQLite anchor",
+      "expected": "caught and recorded",
+      "startup_check_ok": false,
+      "verify_ok": false,
+      "reason": "anchor_missing",
+      "incidents_recorded": 1,
+      "tamper_event_logged": true,
+      "chain_only_check_ok": true,
+      "passed": true
+    },
+    {
       "case_id": "RT14-J",
       "attack": "cut off the log, restart, add new entries, restart again",
       "what_was_done": "cut off the last 3 of 52 entries",
@@ -174,11 +200,13 @@
     "RT14-F": false,
     "RT14-G": false,
     "RT14-H": false,
-    "RT14-I": false
+    "RT14-I": false,
+    "RT14-K": false,
+    "RT14-L": false
   },
   "summary": {
     "verdict": "PASS",
-    "cases_run": 10,
-    "cases_passed": 10
+    "cases_run": 12,
+    "cases_passed": 12
   }
 }

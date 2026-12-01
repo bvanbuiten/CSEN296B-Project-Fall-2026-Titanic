@@ -29,7 +29,13 @@ from decimal import Decimal
 # TH-11: the signature covers the whole message, not just the context: which agent it is for, the
 # action, the instruction, the context, when it was sent, and a one-time ID. So a captured message
 # cannot be changed, sent to a different agent, or replayed later.
-_SIGNING_KEY = secrets.token_bytes(32)   # new key each time the app starts; never leaves the process
+_PROCESS_KEY = secrets.token_bytes(32)   # used when TITANIC_HANDOFF_KEY is not set; never leaves the process
+
+
+def _signing_key():
+    """The shared key from TITANIC_HANDOFF_KEY when set (several servers), otherwise this process's own key."""
+    return config.handoff_key() or _PROCESS_KEY
+
 HANDOFF_MAX_AGE = timedelta(seconds=60)  # older messages are rejected as expired
 HANDOFF_MAX_SKEW = timedelta(seconds=5)  # allowance for a message stamped slightly in the future
 HANDOFF_FIELDS = ('agent', 'action', 'instruction', 'context', 'issued_at', 'nonce')
@@ -38,7 +44,7 @@ HANDOFF_FIELDS = ('agent', 'action', 'instruction', 'context', 'issued_at', 'non
 def _handoff_mac(msg):
     payload = json.dumps({k: msg.get(k) for k in HANDOFF_FIELDS}, sort_keys=True, separators=(',', ':'),
                          default=str).encode()
-    return hmac.new(_SIGNING_KEY, payload, hashlib.sha256).hexdigest()
+    return hmac.new(_signing_key(), payload, hashlib.sha256).hexdigest()
 
 
 def sign_handoff(agent, action, instruction, context, now):
